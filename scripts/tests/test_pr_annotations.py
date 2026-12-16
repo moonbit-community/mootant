@@ -41,6 +41,14 @@ class AnnotationTests(unittest.TestCase):
             capture_output=True, check=False, text=True,
         )
 
+    def test_semantic_mutant_identities(self):
+        for group in ("projection",):
+            row = dict(self.report["mutants"][0], group=group)
+            identity = "\0".join(str(row[key]) for key in
+                                 ("path", "offset", "end", "original", "replacement", "group"))
+            row["id"] = "m-" + generate.fnv_hex(identity.encode("utf-8"))
+            self.assertEqual(generate.validate_mutant(row, self.report["files"]), row)
+
     def test_completed_fixture_and_deterministic_cli(self):
         result = self.cli(REPORT, MANIFEST, 10)
         self.assertEqual(result.returncode, 0, result.stderr)

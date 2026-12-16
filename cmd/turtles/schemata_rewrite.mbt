@@ -251,7 +251,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Infix(
     @syntax.LongIdent::Ident(name~) => {
       let (op_start, op_end) = @source.loc_bytes(self.boundaries, op.loc)
       let muts = self.take_matching(op_start, op_end, m => {
-        m.group != Body && m.group != Condition
+        m.group is (Comparison | Boundary | Arithmetic | Boolean)
       })
       if !muts.is_empty() {
         let logical = name == "&&" || name == "||"

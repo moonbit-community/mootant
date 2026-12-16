@@ -333,3 +333,20 @@ test "schema-4 diff selection counts include target-inactive and excluded mutant
   assert_true(report.selection.diff is Object(_))
   assert_true(report.selection.shard is Null)
 }
+
+///|
+test "report coordinates follow independent line, column and byte shifts" {
+  let project = (indent : String) => {
+    let text = "///|\npub fn add(x : Int) -> Int {\n\{indent}x + 1\n}\n"
+    let mutation = @mutation.scan("sample.mbt", text).mutations[0]
+    json_mutation({ ..report_test_result(Survived), mutation, })
+  }
+  let a = project("  ")
+  let b = project("\n    ")
+  assert_eq((a.line, a.column, a.offset, a.end), (3, 5, 38, 39))
+  assert_eq(
+    (b.line - a.line, b.column - a.column, b.offset - a.offset, b.end - a.end),
+    (1, 2, 3, 3),
+  )
+  assert_eq((a.path, a.original, a.replacement), ("sample.mbt", "+", "-"))
+}

@@ -1,0 +1,113 @@
+----
+import {
+  "moonbitlang/core/json",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+}
+----
+
+///|
+/// Exercise each group on a private copy with the original tests, a warm
+/// cache and a test that should close the gap. Never modify the fixture.
+async fn verify(
+  group : String,
+  total : Int32,
+  survivors : Array[(String, String)],
+  stronger : String,
+) -> Unit {
+  let temp = @fs.tmpdir(prefix="turtles-semantic")
+  defer @fs.rmdir(temp, recursive=true)
+  let dir = temp + "/module"
+  let out = temp + "/out"
+  @fs.mkdir(dir)
+  for name in @fs.readdir("fixtures/semantic") {
+    if name.has_suffix(".mbt") || name == "moon.pkg" || name == "moon.mod" {
+      @fs.write_file(
+        dir + "/" + name,
+        @fs.read_file("fixtures/semantic/" + name),
+      )
+    }
+  }
+  let ids = []
+  for pass in 0..<3 {
+    if pass == 2 {
+      @fs.write_file(dir + "/strong_test.mbt", stronger)
+    }
+    let log = temp + "/run.log"
+    let output = @process.redirect_to_file(log)
+    let code = @process.run(
+      "moon",
+      [
+        "run", "cmd/turtles", "--", "--dir", dir, "--operators", group, "--target",
+        "native", "--jobs", "2", "--timeout", "60", "--iterate", "--output-dir",
+        out,
+      ],
+      stdout=output,
+      stderr=output,
+    )
+    let expected = if pass == 2 { 0 } else { 1 }
+    guard code == expected else { fail(@fs.read_file(log).text()) }
+    let report = @json.parse(@fs.read_file(out + "/report.json").text())
+    guard report
+      is {
+        "schema": Number(4.0, ..),
+        "execution": "completed",
+        "skipped_files": [],
+        "mutants": Array(rows),
+        ..
+      } &&
+      rows.length() == total else {
+      fail("unexpected \{group} report: \{report.stringify()}")
+    }
+    let lived = []
+    for i, row in rows {
+      guard row
+        is {
+          "id": String(id),
+          "group": String(kind),
+          "original": String(before),
+          "replacement": String(after),
+          "outcome": String(result),
+          ..
+        } &&
+        kind == group else {
+        fail("invalid \{group} mutant")
+      }
+      if pass == 0 {
+        ids.push(id)
+      } else {
+        assert_eq(ids[i], id)
+      }
+      if result == "SURVIVED" {
+        lived.push((before, after))
+      } else {
+        assert_eq(result, "KILLED")
+        guard row is { "killed_by": Array(kills), .. } && !kills.is_empty() else {
+          fail("unattributed kill for \{id}")
+        }
+      }
+      let reused = pass == 1 && result == "KILLED"
+      assert_eq(row is { "reused": true, .. }, reused)
+    }
+    assert_eq(lived, if pass == 2 { [] } else { survivors })
+  }
+  println(
+    "\{group}: \{total} viable, \{survivors.length()} initial survivors, all killed after strengthening",
+  )
+}
+
+///|
+async fn main {
+  verify(
+    "projection",
+    6,
+    [("column", "row")],
+    (
+      #|test "check the independent coordinate" {
+      #|  assert_eq(@semantic.copy_point({row:3,column:5,tag:"x"}).column,5)
+      #|}
+      #|
+    ),
+  )
+}

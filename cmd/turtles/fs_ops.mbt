@@ -161,6 +161,41 @@ fn compare_discovery_paths(left : String, right : String) -> Int32 {
 }
 
 ///|
+async fn read_scan_source(
+  root : String,
+  relative : String,
+  snapshots : Map[String, Bytes]?,
+) -> String {
+  match snapshots.bind(s => s.get(relative)) {
+    Some(bytes) => @utf8.decode(bytes)
+    None => @fs.read_file(path_join(root, relative)).text()
+  }
+}
+
+///|
+/// Moon package source files share a directory. Respect the same snapshot
+/// and generated-source exclusions as discovery. A file filter restricts
+/// mutation sites, not the declarations available at those sites.
+async fn package_declarations(
+  root : String,
+  dir : String,
+  snapshots : Map[String, Bytes]?,
+) -> @mutation.PackageTypes {
+  let sources = []
+  for name in module_entries(dir) {
+    guard name.has_suffix(".mbt") && !is_test_source(name) else { continue }
+    let path = path_join(dir, name)
+    guard (@fs.kind(path) catch { _ => Unknown }) is Regular else { continue }
+    let relative = relative_path(root, path)
+    let text = read_scan_source(root, relative, snapshots) catch {
+      _ => continue
+    }
+    sources.push((relative, text))
+  }
+  @mutation.package_types(sources)
+}
+
+///|
 async fn discover_mutations(
   root : String,
   file_filter : String?,
@@ -197,16 +232,20 @@ async fn discover_mutations(
     None => ()
   }
   let mutations : Array[Mutation] = []
+  let indices : Map[String, @mutation.PackageTypes] = Map([])
+  let needs_types = project_config.operator_enabled(Projection)
   for relative in files {
-    let snapshot = match snapshot_sources {
-      Some(sources) => sources.get(relative)
-      None => None
+    let source = read_scan_source(root, relative, snapshot_sources)
+    let types = if needs_types {
+      let dir = @path.Path(path_join(root, relative)).dirname().to_string()
+      if !indices.contains(dir) {
+        indices[dir] = package_declarations(root, dir, snapshot_sources)
+      }
+      indices.get(dir)
+    } else {
+      None
     }
-    let source = match snapshot {
-      Some(bytes) => @utf8.decode(bytes)
-      None => @fs.read_file(path_join(root, relative)).text()
-    }
-    let found = @mutation.scan(relative, source, enabled=g => {
+    let found = @mutation.scan(relative, source, types?, enabled=g => {
       project_config.operator_enabled(g)
     }) catch {
       error => {

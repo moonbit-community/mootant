@@ -36,6 +36,8 @@ jobs:
         run: moon check --target native --deny-warn
       - name: Unit tests
         run: moon test --target native
+      - name: Verify opt-in semantic mutants and test strengthening
+        run: moon run scripts/verify-semantic.mbtx
       - name: Verify diff selection end to end
         run: moon run scripts/verify-diff-selection.mbtx
       - name: Offline verification-profile adversarial tests

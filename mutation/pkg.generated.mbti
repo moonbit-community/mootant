@@ -14,7 +14,9 @@ pub fn operator_group_from_string(String) -> OperatorGroup raise
 
 pub fn operator_group_name(OperatorGroup) -> String
 
-pub fn scan(String, String, enabled? : (OperatorGroup) -> Bool) -> ScanResult raise
+pub fn package_types(Array[(String, String)]) -> PackageTypes
+
+pub fn scan(String, String, enabled? : (OperatorGroup) -> Bool, types? : PackageTypes) -> ScanResult raise
 
 pub fn visibility_name(MutantVisibility) -> String
 
@@ -50,7 +52,10 @@ pub(all) enum OperatorGroup {
   Condition
   Body
   Boundary
+  Projection
 }
+
+type PackageTypes
 
 pub struct ScanResult {
   mutations : Array[Mutation]

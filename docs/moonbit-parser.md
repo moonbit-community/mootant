@@ -70,3 +70,19 @@ The default `parse_string` lexer mode reports `Position.cnum` and `Position.bol`
 ## Decision
 
 Do not grow the old lexical scanner with structural MoonBit grammar rules. Direct parser integration is now the default architecture: a pinned parser dependency behind the shared source parser and task-specific visitors.
+
+## Projection candidates
+
+The optional `types` argument of `@mutation.scan` accepts an immutable
+package index built by `@mutation.package_types([(path, text), ...])`.
+Include the scanned file in the index. Without it, declarations in the
+current file are available. The CLI supplies all non-test sibling source
+files even under `--file`, and only emits edits in selected files.
+
+`projection` compares explicit type shapes, retaining package qualification,
+generic arguments and tuple components. It edits one selector or argument at
+a time. It skips unknown types, calls as receivers, shadowed parameters,
+label puns and assignment targets. For a returned record, the annotated
+destination can constrain reads such as `r.data.line` and `r.data.column`
+even if `data` is imported. This is conservative syntax analysis. Moon
+checks each edit in the target project before testing it.

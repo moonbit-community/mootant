@@ -96,3 +96,25 @@ test "outcome names stay stable for reports" {
   inspect(outcome_name(Timeout), content="TIMEOUT")
   inspect(outcome_name(Unviable), content="UNVIABLE")
 }
+
+///|
+test "semantic groups are opt-in in CLI, config and reports" {
+  for group in [@mutation.Projection] {
+    let name = operator_group_name(group)
+    assert_false(default_project_config().operator_enabled(group))
+    let project = parse_project_config("operators = [\"\{name}\"]")
+    assert_true(project.operator_enabled(group))
+    assert_true(
+      parse_args(["turtles", "--operators", name]).operators == Some([group]),
+    )
+    let result = report_test_result(Killed)
+    let edit = { ..result.mutation, group, }
+    let row = json_mutation({ ..result, mutation: edit, })
+    assert_eq(row.group, name)
+    assert_true(
+      parse_prior_mutant(@json.to_json(row)) is Some((m, Killed, _, _)) &&
+      m.group == group,
+    )
+    assert_true(row.id != mutation_id(result.mutation))
+  }
+}

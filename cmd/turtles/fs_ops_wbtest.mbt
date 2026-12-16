@@ -678,3 +678,40 @@ async test "module-local outputs stay out of discovery, fingerprints, snapshots 
     @fs.remove(manual)
   }
 }
+
+///|
+async test "projection discovery uses package siblings, versioned sources and no adjacent package" {
+  let temp = @fs.tmpdir(prefix="turtles-projection")
+  defer @fs.rmdir(temp, recursive=true)
+  let dir = path_join(temp, "module")
+  make_module_tree(dir)
+  let decl = "struct Pos { start : Int; end : Int }\n"
+  write_file(path_join(dir, "types.mbt"), decl)
+  write_file(
+    path_join(dir, "read.mbt"),
+    "fn read(p : Pos) -> Int { p.start }\n",
+  )
+  let other = path_join(dir, "other")
+  @fs.mkdir(other)
+  write_file(path_join(other, "moon.pkg"), "")
+  write_file(
+    path_join(other, "read.mbt"),
+    "fn read(p : Pos) -> Int { p.start }\n",
+  )
+  let config = parse_project_config("operators = [\"projection\"]")
+  let collect = snapshots => {
+    discover_mutations(
+      dir,
+      Some("read.mbt"),
+      config,
+      [],
+      [],
+      snapshot_sources=snapshots,
+    )
+  }
+  let edits = collect(None)
+  assert_eq(edits.map(m => m.path), ["read.mbt"])
+  assert_eq(edits[0].replacement, "end")
+  let changed = decl.replace(old="end : Int", new="end : Bool")
+  assert_true(collect(Some({ "types.mbt": @utf8.encode(changed) })).is_empty())
+}

@@ -138,7 +138,9 @@ async fn classify_batch(
     runtime.classify(workspace, plan.bind(p => p.test_packages_for(mutation)))
   }
   let active_mutations = batch.mutations
-  if schemata && active_mutations.length() - batch.completed >= 2 {
+  if schemata &&
+    active_mutations.length() - batch.completed >= 2 &&
+    active_mutations.any(m => m.group != Projection) {
     let pruned = hover_prune_unviable(
       baseline,
       active_mutations,

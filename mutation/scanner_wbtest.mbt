@@ -7,6 +7,7 @@ test "mutation identity is explicitly deduplicated" {
     bytes,
     boundaries: @source.source_byte_boundaries(bytes),
     specs: operator_specs(),
+    types: package_types([]),
     enabled: operator_group_default_enabled,
     seen: Map([]),
     skipped_starts: Map([]),

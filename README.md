@@ -130,6 +130,7 @@ Per mutant, turtles reports `path:line:column`, `original -> replacement`, and i
 - arithmetic: `+ ↔ -`, `* ↔ /`, unary `-x → +x`
 - boolean literals: `true ↔ false`
 - conditions: whole `if` conditions → `true` or `false`
+- projections (opt-in `projection` group) — replace a field or tuple index with a sibling of the same declared type, or replace a parameter passed as an argument with a same-typed peer in that call. Only stable reads rooted at typed parameters qualify. Direct record returns can also use the destination field types when the receiver is imported. Ambiguous declarations and shadowed parameters are skipped.
 - boundaries (opt-in `boundary` group): `< → <=`, `> → >=`, `<= → <`, `>= → >` — mutants that only differ at the equality point, so a test suite that checks just below and just above a threshold misses them
 - bodies (opt-in `body` group): a whole function body → a trivial literal of the declared return type (`0`/`1`/`-1` for signed ints, `0`/`1` for unsigned, `true`/`false` for `Bool`, `0.0`/`1.0` for floats, `""`/`"xyzzy"` for `String`, `()` for `Unit` or omitted annotations, `None` for `T?`/`Option[T]`, `[]` for `Array`/`FixedArray`, `{}` for `Map`)
 
@@ -232,7 +233,7 @@ operators = ["comparison", "boolean", "arithmetic", "literal", "condition"]
 
 - `include`: optional path substrings; when non-empty, at least one must match the normalized relative source path.
 - `exclude`: optional path substrings; matching sources are skipped.
-- `operators`: optional operator groups. Supported groups are `comparison`, `boolean`, `arithmetic`, `literal`, `condition` (whole-`if`-condition replacement), `body` (function-body replacement), and `boundary` (comparison-boundary replacement). `boolean` covers only logical `&&`/`||`; selecting `condition` alone gives structural mutations without logical ones, and vice versa. `body` and `boundary` are never enabled implicitly — with no `operators` list `comparison`, `boolean`, `arithmetic`, `literal`, and `condition` run.
+- The default operators are `comparison`, `boolean`, `arithmetic`, `literal`, and `condition`. Selecting `condition` alone replaces whole `if` conditions. Selecting `boolean` alone changes logical operators. Opt-in groups are `body`, `boundary`, and `projection`.
 - CLI `--operators <LIST>` takes a comma-separated group list and replaces the `turtles.toml` list wholesale, e.g. `turtles --dir . --operators body,comparison` or `turtles --dir . --operators comparison,boundary`.
 - `boundary` is spelled exactly `boundary` (no alias). Naming only it runs four mutants and no comparison inversions; naming it together with `comparison` runs both at each comparison.
 
@@ -320,6 +321,8 @@ moon run scripts/verify-boundary.mbtx -- /tmp/boundary-report.json
 ```
 
 The real fixture E2E also validates schema-4 JSON report generation, deterministic ordering under `--jobs`, `--fail-under` exit codes, and target-aware selection on `fixtures/targets` (`--target native|js|all` for `--list` and full runs, including cross-target `--iterate` reuse refusal). On `fixtures/boundary`, `scripts/verify-boundary.mbtx` checks that the `--operators boundary` run emits exactly the four equality-only mutants with the verdicts the fixture's tests dictate (two survivors, exit `1`); CI additionally asserts that the default run on the same fixture emits only comparison inversions.
+
+Run `moon run scripts/verify-semantic.mbtx` to exercise the opt-in semantic groups on a temporary copy of `fixtures/semantic`. It checks the initial survivors, cached verdicts, and a second test suite with stronger assertions.
 
 ## Planned follow-ups
 

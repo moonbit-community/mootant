@@ -45,6 +45,7 @@ priv struct AstCandidateVisitor {
   path : String
   bytes : Bytes
   boundaries : Array[Int32]
+  types : PackageTypes
   specs : Array[OpSpec]
   enabled : (OperatorGroup) -> Bool
   seen : Map[(Int32, Int32, String), Unit]
@@ -535,6 +536,9 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl_TopFuncDef(
   where_clause~,
   loc~,
 ) {
+  if fun_decl.decl_params is Some(params) {
+    self.record_projections(params, fun_decl.return_type, decl_body)
+  }
   self.record_body(
     fun_decl.return_type,
     fun_decl.is_async is Some(_),
@@ -579,6 +583,7 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl_TopImpl(
         None => (None, false)
       }
   }
+  self.record_projections(params, return_type, body)
   self.record_body(return_type, is_async, body)
   @syntax.IterVisitor::visit_Impl_TopImpl(
     @syntax.IterVisitor::base(self),
@@ -606,9 +611,19 @@ pub fn scan(
   path : String,
   source : String,
   enabled~ : (OperatorGroup) -> Bool = operator_group_default_enabled,
+  types? : PackageTypes,
 ) -> ScanResult raise {
   let { bytes, boundaries, impls, } = @source.parse(path, source)
+  let types = match types {
+    Some(index) => index
+    None => {
+      let index = PackageTypes::{ declarations: Map([]), }
+      index.add(impls)
+      index
+    }
+  }
   let visitor = AstCandidateVisitor::{
+    types,
     path,
     bytes,
     boundaries,
