@@ -1,17 +1,4 @@
 ///|
-/// A root must be a typed parameter. Drop a parameter if there is a local
-/// binder with the same name anywhere in its body. Conservative, including
-/// lambda arguments and match patterns, without inventing a name resolver.
-priv struct BoundNames {
-  names : Map[String, Unit]
-}
-
-///|
-impl @syntax.IterVisitor for BoundNames with fn visit_Binder(self, binder) {
-  self.names[binder.name] = ()
-}
-
-///|
 priv struct Projections {
   scanner : AstCandidateVisitor
   params : Map[String, @syntax.Type]
@@ -154,22 +141,10 @@ impl @syntax.IterVisitor for Projections with fn visit_Expr(self, expr) {
 ///|
 fn AstCandidateVisitor::record_projections(
   self : AstCandidateVisitor,
-  params : @list.List[@syntax.Parameter],
+  parameters : Map[String, @syntax.Type],
   ret : @syntax.Type?,
-  body : @syntax.DeclBody,
+  expr : @syntax.Expr,
 ) -> Unit {
-  guard (self.enabled)(Projection) && body is DeclBody(expr~) else { return }
-  let bindings = BoundNames::{ names: Map([]), }
-  @syntax.IterVisitor::visit_Expr(bindings, expr)
-  let parameters = Map([])
-  for (name, ty) in declared_parameters(params) {
-    if !bindings.names.contains(name) {
-      parameters[name] = ty
-    }
-  }
-  if parameters.is_empty() {
-    return
-  }
   let visitor = Projections::{ scanner: self, params: parameters, }
   if ret is Some(ty) {
     visitor.returned_record(expr, ty)

@@ -118,3 +118,13 @@ branch is left alone.
 Projection and ADT edits use standalone classification. Algebraic bodies
 can join the existing schemata batch. In mixed runs, edits that the batch
 cannot encode return to their original slots in the standalone pass.
+
+## Shared callback results
+
+`unshare` changes a later read of `let y = f(x)` into another `f(x)`.
+Only direct calls to function-typed parameters with simple arguments qualify.
+A prior read must occur on the same evaluation path. A read in one match arm
+does not justify an edit in another arm. Captures of the result by deferred
+work, shadowed inputs, mutable locals and label puns are excluded. Each edit
+is compiled separately. Check both the returned value and the call trace,
+especially when a zero-argument initializer stores a result and returns it.

@@ -541,7 +541,7 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl_TopFuncDef(
     if fun_decl.is_async is None && fun_decl.error_type is NoErrorType {
       self.record_algebraic(params, fun_decl.return_type, decl_body)
     }
-    self.record_projections(params, fun_decl.return_type, decl_body)
+    self.record_parameter_edits(params, fun_decl.return_type, decl_body)
   }
   self.record_body(
     fun_decl.return_type,
@@ -591,7 +591,7 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl_TopImpl(
     self.record_algebraic(params, ret_ty, body)
   }
   self.record_adt(return_type, body)
-  self.record_projections(params, return_type, body)
+  self.record_parameter_edits(params, return_type, body)
   self.record_body(return_type, is_async, body)
   @syntax.IterVisitor::visit_Impl_TopImpl(
     @syntax.IterVisitor::base(self),

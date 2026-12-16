@@ -131,6 +131,7 @@ Per mutant, turtles reports `path:line:column`, `original -> replacement`, and i
 - arithmetic: `+ ↔ -`, `* ↔ /`, unary `-x → +x`
 - boolean literals: `true ↔ false`
 - conditions: whole `if` conditions → `true` or `false`
+- shared results (opt-in `unshare` group) — recompute a callback result at a later use. A cache may store the first value and return a second one.
 - ADT branches (opt-in `adt` group) — change a branch result while keeping its pattern and guard. Exchange compatible enum tags, confuse an absent option with an explicit value, or exchange `Ok` and `Err`. A compatible payload stays intact. For example, a missing Boolean can become `Some(false)`.
 - algebraic alternatives (opt-in `algebraic` group) — replace `A → A` with identity, or `(A, A) → A` with either projection. Integers also get min/max, and Booleans get AND/OR. For example, min and max satisfy commutativity and associativity just like addition. An independent example such as `combine(2, 3) == 5` distinguishes them. Templates follow the signature and do not prove the intended laws.
 - projections (opt-in `projection` group) — replace a field or tuple index with a sibling of the same declared type, or replace a parameter passed as an argument with a same-typed peer in that call. Only stable reads rooted at typed parameters qualify. Direct record returns can also use the destination field types when the receiver is imported. Ambiguous declarations and shadowed parameters are skipped.
@@ -236,7 +237,7 @@ operators = ["comparison", "boolean", "arithmetic", "literal", "condition"]
 
 - `include`: optional path substrings; when non-empty, at least one must match the normalized relative source path.
 - `exclude`: optional path substrings; matching sources are skipped.
-- The default operators are `comparison`, `boolean`, `arithmetic`, `literal`, and `condition`. Selecting `condition` alone replaces whole `if` conditions. Selecting `boolean` alone changes logical operators. Opt-in groups are `body`, `boundary`, `projection`, `algebraic`, and `adt`.
+- The default operators are `comparison`, `boolean`, `arithmetic`, `literal`, and `condition`. Selecting `condition` alone replaces whole `if` conditions. Selecting `boolean` alone changes logical operators. Opt-in groups are `body`, `boundary`, `projection`, `algebraic`, `adt`, and `unshare`.
 - CLI `--operators <LIST>` takes a comma-separated group list and replaces the `turtles.toml` list wholesale, e.g. `turtles --dir . --operators body,comparison` or `turtles --dir . --operators comparison,boundary`.
 - `boundary` is spelled exactly `boundary` (no alias). Naming only it runs four mutants and no comparison inversions; naming it together with `comparison` runs both at each comparison.
 

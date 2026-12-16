@@ -55,6 +55,7 @@ pub(all) enum OperatorGroup {
   Projection
   Algebraic
   Adt
+  Unshare
 }
 
 type PackageTypes

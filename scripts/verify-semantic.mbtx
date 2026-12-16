@@ -146,4 +146,17 @@ async fn main {
       #|
     ),
   )
+  verify(
+    "unshare",
+    1,
+    [("value", "init()")],
+    (
+      #|test "cache the same value that was returned" {
+      #|  let calls = Ref(0)
+      #|  assert_eq(@semantic.initialize(() => { calls.val += 1; calls.val }), (1, 1))
+      #|  assert_eq(calls.val, 1)
+      #|}
+      #|
+    ),
+  )
 }
