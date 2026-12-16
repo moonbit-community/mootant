@@ -131,7 +131,7 @@ test "prop counterexample_kills keeps exactly the property kills with a countere
 }
 
 ///|
-test "prop regression_relpath exists iff a counterexample kill exists" {
+test "prop regression source carries the mutant ID iff a counterexample kill exists" {
   @quickcheck.check((
     input : (
       String,
@@ -158,12 +158,10 @@ test "prop regression_relpath exists iff a counterexample kill exists" {
     let result = pbt_result(
       path, start, end, original, replacement, outcome_raw, present, kills,
     )
-    match regression_relpath(result) {
-      Some(relpath) =>
+    match regression_source(result) {
+      Some(source) =>
         !counterexample_kills(result).is_empty() &&
-        relpath.has_prefix("regressions/") &&
-        relpath.has_suffix(".mbt") &&
-        relpath.contains(mutation_id(result.mutation))
+        source.contains(mutation_id(result.mutation))
       None => counterexample_kills(result).is_empty()
     }
   })

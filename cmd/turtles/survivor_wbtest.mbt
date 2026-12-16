@@ -380,7 +380,7 @@ async test "suggestion files pick the property family from the signature" {
 }
 
 ///|
-async test "emit_property_files writes live files and sweeps stale markers" {
+async test "emit_property_files protects hand edits and lists successful writes" {
   let dir = @fs.tmpdir(prefix="turtles-index")
   @async.with_task_group(group => {
     group.add_defer(() => @fs.rmdir(dir, recursive=true))
@@ -404,7 +404,7 @@ async test "emit_property_files writes live files and sweeps stale markers" {
     inspect(listed[0], content="properties/\{mutid}.mbt")
     let body = @fs.read_file(path_join(out, "properties/\{mutid}.mbt")).text()
     assert_true(body.has_prefix(property_marker))
-    // A stale marked file is swept; an unmarked file survives.
+    // Neither a marker alone nor a .mbt extension proves ownership.
     @fs.write_file(
       path_join(out, "properties/stale.mbt"),
       "\{property_marker}\n// target: native\n",
@@ -421,11 +421,22 @@ async test "emit_property_files writes live files and sweeps stale markers" {
       Some("js"),
     )
     assert_eq(listed2, ["properties/\{mutid}.mbt"])
-    inspect(@fs.exists(path_join(out, "properties/stale.mbt")), content="false")
+    assert_true(@fs.exists(path_join(out, "properties/stale.mbt")))
     inspect(@fs.exists(path_join(out, "properties/keep.mbt")), content="true")
     // ... and the target line tracks the current run.
     let body2 = @fs.read_file(path_join(out, "properties/\{mutid}.mbt")).text()
     assert_true(body2.contains("// target: js"))
+    let live = path_join(out, listed2[0])
+    for edit in ["// handwritten", body2 + "// user changes"] {
+      write_file(live, edit)
+      assert_eq(
+        emit_property_files(out, [survived_result(mutation)], index, None, None),
+        [],
+      )
+      assert_eq(@fs.read_file(live).text(), edit)
+    }
+    ignore(emit_property_files(out, [], index, None, None))
+    assert_eq(@fs.read_file(live).text(), body2 + "// user changes")
   })
 }
 

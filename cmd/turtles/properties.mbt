@@ -2,8 +2,7 @@
 /// Property suggestions (`--emit-properties`): per final survivor, write
 /// `<output>/properties/<mutant-id>.mbt` — ready-to-drop QuickCheck
 /// skeletons chosen by signature shape. Files only; user tests are never
-/// touched. Stale files carrying the marker are swept; unmarked files are
-/// never deleted.
+/// touched. Only unchanged, previously generated files may be swept.
 
 ///|
 let property_marker : String = "// turtles: generated property suggestion"
@@ -197,9 +196,6 @@ fn suggestion_file(
 }
 
 ///|
-/// Emit the live property files into `<output>/properties/` and sweep
-/// stale marker-bearing files. Returns the sorted live list (as
-/// `properties/<id>.mbt` paths) for the report.
 async fn emit_property_files(
   output_dir : String,
   results : Array[MutationResult],
@@ -207,56 +203,15 @@ async fn emit_property_files(
   module_name : String?,
   target : String?,
 ) -> Array[String] {
-  let dir = path_join(output_dir, "properties")
-  if !@fs.exists(dir) {
-    @fs.mkdir(dir, recursive=true)
-  }
-  let live : Map[String, Bool] = Map([])
-  for result in results {
-    if !(result.outcome is Survived) {
-      continue
+  let paths = sync_outputs(output_dir, "properties", ".mbt", results, result => {
+    guard result.outcome is Survived &&
+      enclosing_fn(index, result.mutation) is Some(entry) &&
+      suggestible(entry) &&
+      index.pkgs.get(entry.pkg) is Some(pkg) else {
+      return None
     }
-    let entry = match enclosing_fn(index, result.mutation) {
-      Some(entry) => entry
-      None => continue
-    }
-    if !suggestible(entry) {
-      continue
-    }
-    let pkg = match index.pkgs.get(entry.pkg) {
-      Some(pkg) => pkg
-      None => continue
-    }
-    let mutid = mutation_id(result.mutation)
-    let name = "\{mutid}.mbt"
-    live[name] = true
-    let body = suggestion_file(entry, pkg, result, target, module_name)
-    @fs.write_file(path_join(dir, name), body) catch {
-      _ => ()
-    }
-  }
-  // Sweep stale marker files; anything without the marker is user content
-  // and stays untouched.
-  for name in @fs.readdir(dir, include_hidden=false, sort=true) {
-    if !name.has_suffix(".mbt") || live.contains(name) {
-      continue
-    }
-    let full = path_join(dir, name)
-    let kind = @fs.kind(full) catch { _ => continue }
-    if !(kind is Regular) {
-      continue
-    }
-    let text = @fs.read_file(full).text() catch { _ => continue }
-    if text.has_prefix(property_marker) {
-      @fs.remove(full) catch {
-        _ => ()
-      }
-    }
-  }
-  let listed : Array[String] = []
-  for name, _ in live {
-    listed.push("properties/\{name}")
-  }
-  listed.sort()
-  listed
+    Some(suggestion_file(entry, pkg, result, target, module_name))
+  })
+  paths.sort()
+  paths
 }

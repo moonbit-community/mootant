@@ -63,10 +63,6 @@ test "regression template records kill, counterexample, and mutant" {
     "b",
   )
   let id = mutation_id(result.mutation)
-  assert_eq(
-    regression_relpath(result).unwrap_or("none"),
-    "regressions/\{id}.mbt",
-  )
   guard regression_source(result) is Some(source) else {
     fail("expected a template for a counterexample kill")
   }
@@ -86,7 +82,6 @@ test "non-counterexample kills produce no template" {
     Some([regression_property_kill(None)]),
     "b",
   )
-  inspect(regression_relpath(no_example) is None, content="true")
   inspect(regression_source(no_example) is None, content="true")
   let assertion_only = regression_result(
     Killed,
@@ -97,7 +92,7 @@ test "non-counterexample kills produce no template" {
 }
 
 ///|
-test "regression_paths lists emitted templates in report order" {
+async test "regressions list only emitted templates in report order" {
   let killed = regression_result(
     Killed,
     Some([regression_property_kill(Some("0"))]),
@@ -113,11 +108,16 @@ test "regression_paths lists emitted templates in report order" {
     Some([regression_property_kill(Some("2"))]),
     "d",
   )
-  let paths = regression_paths([killed, survived, other])
-  assert_eq(paths.length(), 2)
-  assert_true(paths[0].has_prefix("regressions/m-"))
-  assert_true(paths[0].has_suffix(".mbt"))
-  assert_true(paths[0] != paths[1])
+  let dir = @fs.tmpdir(prefix="turtles-regressions")
+  defer @fs.rmdir(dir, recursive=true)
+  let paths = write_regression_templates(dir, [killed, survived, other])
+  assert_eq(
+    paths,
+    [killed, other].map(r => "regressions/\{mutation_id(r.mutation)}.mbt"),
+  )
+  write_file(path_join(dir, paths[0]), "manually edited")
+  assert_eq(write_regression_templates(dir, [killed, other]), [paths[1]])
+  assert_eq(@fs.read_file(path_join(dir, paths[0])).text(), "manually edited")
 }
 
 ///|
@@ -130,21 +130,24 @@ async test "write_regression_templates writes and sweeps" {
       Some([regression_property_kill(Some("0"))]),
       "b",
     )
-    write_regression_templates(temp, [killed])
+    assert_eq(write_regression_templates(temp, [killed]).length(), 1)
     let name = mutation_id(killed.mutation) + ".mbt"
     let path = path_join(temp, "regressions/" + name)
     assert_true(@fs.exists(path))
-    // Stale templates are swept; non-template files are left alone.
+    // Neither a suffix nor a mutant-shaped name grants ownership.
     let stale = path_join(temp, "regressions/m-stale.mbt")
     let keep = path_join(temp, "regressions/notes.txt")
     write_file(stale, "// stale\n")
     write_file(keep, "notes\n")
-    write_regression_templates(temp, [killed])
-    assert_true(!@fs.exists(stale))
+    assert_eq(write_regression_templates(temp, [killed]).length(), 1)
+    assert_true(@fs.exists(stale))
     assert_true(@fs.exists(keep))
-    // A run with no qualifying kill sweeps every template.
-    write_regression_templates(temp, [])
+    let manual = path_join(temp, "regressions/manual.mbt")
+    write_file(manual, "handwritten")
+    // A run with no qualifying kill sweeps only unchanged generated files.
+    assert_eq(write_regression_templates(temp, []), [])
     assert_true(!@fs.exists(path))
+    assert_eq(@fs.read_file(manual).text(), "handwritten")
   })
 }
 

@@ -267,6 +267,17 @@ async test "write_output_dir scopes the self-ignore and diffs timeouts" {
       sort=false,
     )
     assert_eq(entries.length(), 2)
+    let diffs = path_join(default, "survivors")
+    let edited = path_join(diffs, entries[0])
+    let manual = path_join(diffs, "manual.diff")
+    write_file(edited, "handwritten")
+    write_file(manual, "notes")
+    write_output_dir(default, root, results, report, true)
+    assert_eq(@fs.read_file(edited).text(), "handwritten")
+    write_output_dir(default, root, [], report, true)
+    assert_true(!@fs.exists(path_join(diffs, entries[1])))
+    assert_eq(@fs.read_file(edited).text(), "handwritten")
+    assert_eq(@fs.read_file(manual).text(), "notes")
   })
 }
 

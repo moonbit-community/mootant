@@ -262,41 +262,21 @@ async fn write_output_dir(
   results : Array[MutationResult],
   report : JsonReport,
   default_dir : Bool,
-  emit_regressions~ : Bool = false,
 ) -> Unit {
-  let survivors_dir = path_join(dir, "survivors")
-  @fs.mkdir(survivors_dir, recursive=true, allow_exist=true)
+  @fs.mkdir(dir, recursive=true, allow_exist=true)
   if default_dir && !@fs.exists(path_join(dir, ".gitignore")) {
-    @fs.write_file(path_join(dir, ".gitignore"), "*\n")
+    @fs.write_file(path_join(dir, ".gitignore"), "*\n", create_mode=CreateNew)
   }
-  let live_diffs : Map[String, Bool] = Map([])
-  for result in results {
-    if result.outcome is (Survived | Timeout) {
-      live_diffs[mutation_id(result.mutation) + ".diff"] = true
-      let source_path = path_join(root, result.mutation.path)
-      let original = @fs.read_file(source_path).text() catch { _ => continue }
-      let mutated = apply_mutation(original, result.mutation) catch {
-        _ => continue
-      }
-      let diff = unified_mutation_diff(result.mutation.path, original, mutated)
-      @fs.write_file(
-        path_join(survivors_dir, mutation_id(result.mutation) + ".diff"),
-        diff,
-      )
-    }
-  }
-  for name in @fs.readdir(survivors_dir, include_hidden=false, sort=false) {
-    if name.has_suffix(".diff") && !live_diffs.contains(name) {
-      @fs.remove(path_join(survivors_dir, name)) catch {
-        _ => ()
-      }
-    }
-  }
-  if emit_regressions {
-    write_regression_templates(dir, results)
-  }
-  let output = @json.to_json(report).stringify(indent=2) + "\n"
-  @fs.write_file(path_join(dir, "report.json"), output)
+  ignore(
+    sync_outputs(dir, "survivors", ".diff", results, result => {
+      guard result.outcome is (Survived | Timeout) else { return None }
+      let mutation = result.mutation
+      let original = @fs.read_file(path_join(root, mutation.path)).text()
+      let mutated = apply_mutation(original, mutation)
+      Some(unified_mutation_diff(mutation.path, original, mutated))
+    }),
+  )
+  write_json_report(path_join(dir, "report.json"), report)
 }
 
 ///|

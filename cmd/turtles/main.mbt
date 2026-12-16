@@ -418,7 +418,7 @@ async fn execute_with_config(config : Config) -> Int32 {
   }
 
   let regressions = if config.emit_regressions {
-    regression_paths(results)
+    write_regression_templates(output_dir, results)
   } else {
     []
   }
@@ -446,14 +446,7 @@ async fn execute_with_config(config : Config) -> Int32 {
     diff_metadata~,
     mutation_engine~,
   )
-  write_output_dir(
-    output_dir,
-    root,
-    results,
-    report,
-    default_dir,
-    emit_regressions=config.emit_regressions,
-  )
+  write_output_dir(output_dir, root, results, report, default_dir)
   if config.emit_regressions {
     println("  regressions: \{regressions.length()} template(s)")
   }
