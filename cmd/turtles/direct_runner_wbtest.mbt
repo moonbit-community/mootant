@@ -279,10 +279,13 @@ async test "schemata rechecks a direct timeout with Moon and the same mutant ID"
       },
       batch,
       1,
-      3000,
       None,
-      timeout_command,
-      target=Some("native"),
+      {
+        check_timeout_ms: 3000,
+        test_timeout_ms: 3000,
+        timeout_command,
+        target: Some("native"),
+      },
     )
     assert_true(batch.pending().is_empty())
     guard batch.slots[0] is Some(result) else {

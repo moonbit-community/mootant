@@ -230,83 +230,39 @@ async fn run_pbt_amplify(
   results : Array[MutationResult],
   index : ModuleIndex,
   factor : Int32,
-  check_timeout_ms : Int32,
-  test_timeout_ms : Int32,
-  timeout_command : String?,
-  target~ : String? = None,
+  runtime : TestRuntime,
 ) -> Unit {
   let worker = Workspace::capture(workspace, reference)
-  for i, result in results {
-    if !(result.outcome is Survived) {
-      continue
-    }
-    // First amplify the pristine tree using exactly this mutant's test
-    // selection. An original failure cannot establish a mutation kill.
+  let amplified = {
+    ..runtime,
+    test_timeout_ms: runtime.test_timeout_ms * factor,
+  }
+  let trial = (packages : Array[String]?) => {
     rewrite_amplified_workspace(workspace, index, factor)
-    let control_ok = match
-      run_moon_command(
-        workspace,
-        ["check"],
-        check_timeout_ms,
-        timeout_command,
-        target~,
-      ) {
-      CommandSuccess =>
-        run_moon_command(
-          workspace,
-          mutant_test_args(result.packages),
-          test_timeout_ms * factor,
-          timeout_command,
-          target~,
-        )
-        is CommandSuccess
-      _ => false
-    }
+    let (outcome, _, kills) = amplified.classify(workspace, packages)
     worker.reset()
-    if !control_ok {
+    (outcome, kills)
+  }
+  for i, result in results {
+    guard result.outcome is Survived else { continue }
+    // Compare the identical package selection and budget. Only an original
+    // that passes can establish a new kill on the second run.
+    let (control, _) = trial(result.packages)
+    if control != Survived {
       println(
         "warning: amplification skipped for \{mutation_id(result.mutation)}: amplified original check/test failed or timed out",
       )
       continue
     }
-    let mutation = result.mutation
-    worker.apply(mutation) catch {
+    worker.apply(result.mutation) catch {
       _ => {
         worker.reset()
         continue
       }
     }
-    rewrite_amplified_workspace(workspace, index, factor)
-    let killed = match
-      run_moon_command(
-        workspace,
-        ["check"],
-        check_timeout_ms,
-        timeout_command,
-        target~,
-      ) {
-      CommandSuccess =>
-        run_moon_command(
-          workspace,
-          mutant_test_args(result.packages),
-          test_timeout_ms * factor,
-          timeout_command,
-          target~,
-        )
-        is CommandFailure
-      _ => false
+    if trial(result.packages) is (Killed, kills) {
+      results[i] = { ..result, outcome: Killed, amplified: Some(true), kills, }
     }
-    if killed {
-      results[i] = {
-        ..result,
-        outcome: Killed,
-        amplified: Some(true),
-        kills: last_test_failures(workspace) catch {
-          _ => None
-        },
-      }
-    }
-    worker.reset()
   }
 }
 

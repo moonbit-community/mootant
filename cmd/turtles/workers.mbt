@@ -192,10 +192,8 @@ async fn run_schemata_pool(
   schemata : SchemataPlan,
   batch : MutationBatch,
   jobs : Int32,
-  test_timeout_ms : Int32,
   plan : TestPlan?,
-  timeout_command : String?,
-  target~ : String? = None,
+  runtime : TestRuntime,
 ) -> Unit {
   run_workers(
     temp,
@@ -213,8 +211,8 @@ async fn run_schemata_pool(
               worker.root,
               dp,
               packages,
-              test_timeout_ms,
-              timeout_command,
+              runtime.test_timeout_ms,
+              runtime.timeout_command,
               extra_env~,
             ),
           )
@@ -226,14 +224,7 @@ async fn run_schemata_pool(
           if direct is Some(_) {
             worker.reset()
           }
-          classify_tests(
-            worker.root,
-            packages,
-            test_timeout_ms,
-            timeout_command,
-            target~,
-            extra_env~,
-          )
+          runtime.run_tests(worker.root, packages, extra_env~)
         }
       }
       if outcome == Killed && kills.unwrap_or([]).is_empty() {

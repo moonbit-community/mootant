@@ -1,52 +1,50 @@
 ///|
-async fn classify_mutant(
+priv struct TestRuntime {
+  check_timeout_ms : Int32
+  test_timeout_ms : Int32
+  timeout_command : String?
+  target : String?
+}
+
+///|
+/// Share check/test classification between a standalone mutant and each
+/// side of an amplified comparison. Check failures never count as kills.
+async fn TestRuntime::classify(
+  self : TestRuntime,
   root : String,
-  mutation : Mutation,
-  check_timeout_ms : Int32,
-  test_timeout_ms : Int32,
-  plan : TestPlan?,
-  timeout_command : String?,
-  target~ : String? = None,
+  packages : Array[String]?,
 ) -> (Outcome, Array[String]?, Array[Kill]?) {
   match
     run_moon_command(
       root,
       ["check"],
-      check_timeout_ms,
-      timeout_command,
-      target~,
+      self.check_timeout_ms,
+      self.timeout_command,
+      target=self.target,
     ) {
-    CommandFailure => return (Unviable, None, None)
-    CommandTimeout => return (Timeout, None, None)
-    CommandSuccess => ()
+    CommandFailure => (Unviable, None, None)
+    CommandTimeout => (Timeout, None, None)
+    CommandSuccess => {
+      let (outcome, kills) = self.run_tests(root, packages)
+      (outcome, packages, kills)
+    }
   }
-  let packages = plan.bind(p => p.test_packages_for(mutation))
-  let (outcome, kills) = classify_tests(
-    root,
-    packages,
-    test_timeout_ms,
-    timeout_command,
-    target~,
-  )
-  (outcome, packages, kills)
 }
 
 ///|
-async fn classify_tests(
+async fn TestRuntime::run_tests(
+  self : TestRuntime,
   root : String,
   packages : Array[String]?,
-  timeout_ms : Int32,
-  timeout_command : String?,
-  target~ : String? = None,
   extra_env~ : Map[String, String] = Map([]),
 ) -> (Outcome, Array[Kill]?) {
   match
     run_moon_command(
       root,
       mutant_test_args(packages),
-      timeout_ms,
-      timeout_command,
-      target~,
+      self.test_timeout_ms,
+      self.timeout_command,
+      target=self.target,
       extra_env~,
     ) {
     CommandSuccess => (Survived, None)
@@ -125,14 +123,6 @@ async fn resolve_run_plan(
 }
 
 ///|
-priv struct TestRuntime {
-  check_timeout_ms : Int32
-  test_timeout_ms : Int32
-  timeout_command : String?
-  target : String?
-}
-
-///|
 async fn classify_batch(
   temp : String,
   reference : String,
@@ -145,15 +135,7 @@ async fn classify_batch(
   let { jobs, schemata, .. } = options
   let { check_timeout_ms, test_timeout_ms, timeout_command, target, } = runtime
   let classify = (workspace : String, mutation : Mutation) => {
-    classify_mutant(
-      workspace,
-      mutation,
-      check_timeout_ms,
-      test_timeout_ms,
-      plan,
-      timeout_command,
-      target~,
-    )
+    runtime.classify(workspace, plan.bind(p => p.test_packages_for(mutation)))
   }
   let active_mutations = batch.mutations
   if schemata && active_mutations.length() - batch.completed >= 2 {
@@ -190,16 +172,7 @@ async fn classify_batch(
       println(
         "Schemata: \{packed.ready.length()} mutant(s) packed, \{remaining} fallback",
       )
-      run_schemata_pool(
-        temp,
-        packed,
-        batch,
-        jobs,
-        test_timeout_ms,
-        plan,
-        timeout_command,
-        target~,
-      )
+      run_schemata_pool(temp, packed, batch, jobs, plan, runtime)
     }
     force_rmdir(packed.schemata_ref) catch {
       _ => ()
@@ -228,23 +201,13 @@ async fn analyze_survivors(
       return None
     }
   }
-  let { check_timeout_ms, test_timeout_ms, timeout_command, target, } = runtime
+  let { test_timeout_ms, timeout_command, target, .. } = runtime
   if pbt_witness || pbt_amplify is Some(_) {
     let analysis = path_join(temp, "analysis")
     @fs.mkdir(analysis, recursive=true)
     copy_tree(reference, reference, analysis)
     if pbt_amplify is Some(factor) {
-      run_pbt_amplify(
-        analysis,
-        reference,
-        results,
-        index,
-        factor,
-        check_timeout_ms,
-        test_timeout_ms,
-        timeout_command,
-        target~,
-      )
+      run_pbt_amplify(analysis, reference, results, index, factor, runtime)
     }
     if pbt_witness {
       run_pbt_witness(
