@@ -2,7 +2,6 @@
 using @mutation {
   type OperatorGroup,
   type Mutation,
-  type MutantVisibility,
   type SkippedBlock,
   operator_group_from_string,
   operator_group_name,
@@ -168,16 +167,10 @@ struct JsonVisibilitySummary {
 }
 
 ///|
-#derive(ToJson)
-struct JsonSkippedFile {
-  path : String
-  error : String
-}
-
-///|
 /// A file the scanner could not parse. Skipping keeps the rest of the
 /// module scannable, but mutants in that file are silently absent — the
 /// report must carry them so the gap stays visible.
+#derive(ToJson)
 struct SkippedFile {
   path : String
   error : String
@@ -231,7 +224,7 @@ struct JsonReport {
   test_scope : String
   mutants : Array[JsonMutation]
   summary : JsonSummary
-  skipped_files : Array[JsonSkippedFile]
+  skipped_files : Array[SkippedFile]
   files_version : Int32
   files : Map[String, String]?
   regressions : Array[String]

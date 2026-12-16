@@ -61,7 +61,7 @@ fn report_result_with(
 fn report_result_with_visibility(
   replacement : String,
   outcome : Outcome,
-  visibility : MutantVisibility,
+  visibility : @mutation.MutantVisibility,
 ) -> MutationResult {
   let result = report_result_with(replacement, outcome)
   { ..result, mutation: { ..result.mutation, visibility, }, }
@@ -76,12 +76,12 @@ test "count_outcomes tallies every outcome" {
     report_test_result(Timeout),
     report_test_result(Unviable),
   ]
-  let (killed, survived, timeout, unviable) = count_outcomes(results)
+  let { killed, survived, timeout, unviable, .. } = summarize(results)
   inspect(killed, content="2")
   inspect(survived, content="1")
   inspect(timeout, content="1")
   inspect(unviable, content="1")
-  inspect(count_outcomes([]) == (0, 0, 0, 0), content="true")
+  inspect(summarize([]).score, content="100")
 }
 
 ///|
@@ -102,22 +102,23 @@ test "visibility_summary splits outcomes by bucket" {
     report_result_with_visibility("g", Timeout, Private),
     report_result_with_visibility("h", Killed, Test),
   ]
-  let public = visibility_summary(results, Public)
+  let summary = summarize(results)
+  let public = summary.score_public
   inspect(public.mutants, content="3")
   inspect(public.killed, content="1")
   inspect(public.survived, content="1")
   inspect(public.unviable, content="1")
   // Unviable is excluded from the score: 1 killed of 2 viable.
   inspect(public.score, content="50")
-  let private = visibility_summary(results, Private)
+  let private = summary.score_private
   inspect(private.mutants, content="2")
   inspect(private.killed, content="0")
   inspect(private.score, content="0")
   // Test-block mutants are their own bucket: they never count toward
   // the public or private split.
-  let test_bucket = visibility_summary(results, Test)
-  inspect(test_bucket.mutants, content="1")
-  inspect(test_bucket.killed, content="1")
+  assert_eq(summary.killed, 2)
+  assert_eq(summary.score, 40.0)
+  assert_eq(results.length() - public.mutants - private.mutants, 1)
 }
 
 ///|
@@ -137,10 +138,13 @@ async test "write_json_report emits schema-4 JSON" {
       results,
       [],
       { "m.mbt": "hash" },
-      50.0,
       target=Some("native"),
       inactive=[mk_mutation("idle.mbt", 0, 1, "+", "-")],
     )
+    let lines = summary_lines(report, Some(50.0))
+    assert_true(lines.contains("  score:     50%"))
+    assert_true(lines.contains("  threshold: >=50% met"))
+    assert_true(lines.contains("  inactive:  1 (excluded from score)"))
     write_json_report(path, report)
     let content = @fs.read_file(path).text()
     assert_true(content.has_suffix("\n"))
@@ -179,6 +183,10 @@ async test "write_json_report emits schema-4 JSON" {
     assert_true(content.contains("\"score_private\""))
     assert_true(content.contains("\"files\": {"))
     // Rewriting to an existing directory must still succeed.
+    let lines = summary_lines(report, Some(50.0))
+    assert_true(lines.contains("  score:     50%"))
+    assert_true(lines.contains("  threshold: >=50% met"))
+    assert_true(lines.contains("  inactive:  1 (excluded from score)"))
     write_json_report(path, report)
     assert_true(@fs.read_file(path).text().contains("\"killed\": 1"))
   })
@@ -217,7 +225,6 @@ test "inactive_files are deduplicated and sorted" {
     [],
     [],
     Map([]),
-    100.0,
     inactive~,
   )
   json_inspect(report.inactive_files, content=["a.mbt", "z.mbt"])
@@ -247,7 +254,6 @@ async test "write_output_dir scopes the self-ignore and diffs timeouts" {
       results,
       [],
       Map([]),
-      50.0,
     )
     // A user-chosen output dir never gets a .gitignore.
     let custom = path_join(temp, "out")
@@ -294,7 +300,6 @@ test "schema-4 diff selection counts include target-inactive and excluded mutant
     results,
     [],
     {},
-    50.0,
     run_id="invocation-1",
     discovered=Some(8),
     diff_excluded=5,

@@ -157,7 +157,7 @@ fn pbt_body_table() -> Array[(String, Array[String])] {
 /// Declarations paired with the visibility bucket their mutants must get:
 /// every `pub` form is public, `priv`/default are private, `test` blocks
 /// are their own bucket.
-fn pbt_visibility_table() -> Array[(String, MutantVisibility)] {
+fn pbt_visibility_table() -> Array[(String, @mutation.MutantVisibility)] {
   [
     ("fn f() { 1 + 2 }", Private),
     ("priv fn f() { 1 + 2 }", Private),

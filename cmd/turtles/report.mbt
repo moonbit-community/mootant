@@ -1,33 +1,4 @@
 ///|
-fn count_outcomes(
-  results : Array[MutationResult],
-) -> (Int32, Int32, Int32, Int32) {
-  let mut killed = 0
-  let mut survived = 0
-  let mut timeout = 0
-  let mut unviable = 0
-  for result in results {
-    match result.outcome {
-      Killed => killed = killed + 1
-      Survived => survived = survived + 1
-      Timeout => timeout = timeout + 1
-      Unviable => unviable = unviable + 1
-    }
-  }
-  (killed, survived, timeout, unviable)
-}
-
-///|
-fn mutation_score(killed : Int32, survived : Int32, timeout : Int32) -> Double {
-  let viable = killed + survived + timeout
-  if viable == 0 {
-    100.0
-  } else {
-    killed.to_double() * 100.0 / viable.to_double()
-  }
-}
-
-///|
 /// Additive attribution fields: KILLED mutants carry the structured
 /// failure records that caught them. `attribution: "unavailable"` marks
 /// a kill where the oracle emitted nothing parseable (older moon,
@@ -63,48 +34,6 @@ fn json_mutation(result : MutationResult) -> JsonMutation {
 }
 
 ///|
-/// Per-kind tallies over every recorded kill, plus the headline PBT
-/// metric: mutants whose entire kill attribution is property tests —
-/// mutants only QuickCheck could have caught.
-fn kill_counts(results : Array[MutationResult]) -> (JsonKillCounts, Int32) {
-  let mut property = 0
-  let mut snapshot = 0
-  let mut doc_test = 0
-  let mut assertion = 0
-  let mut property_only = 0
-  for result in results {
-    guard result.outcome == Killed else { continue }
-    match result.kills {
-      Some(kills) => {
-        let mut saw_other = false
-        for kill in kills {
-          match kill.kind {
-            Property => property = property + 1
-            Snapshot => {
-              snapshot = snapshot + 1
-              saw_other = true
-            }
-            DocTest => {
-              doc_test = doc_test + 1
-              saw_other = true
-            }
-            Assertion => {
-              assertion = assertion + 1
-              saw_other = true
-            }
-          }
-        }
-        if kills.length() > 0 && !saw_other {
-          property_only = property_only + 1
-        }
-      }
-      None => ()
-    }
-  }
-  ({ property, snapshot, doc_test, assertion, }, property_only)
-}
-
-///|
 /// Sorted module-relative paths holding at least one target-inactive
 /// mutant — the report's `inactive_files`, and the console detail line.
 fn unique_sorted_paths(mutants : Array[Mutation]) -> Array[String] {
@@ -121,38 +50,6 @@ fn unique_sorted_paths(mutants : Array[Mutation]) -> Array[String] {
 }
 
 ///|
-/// Outcome tallies and score restricted to one visibility bucket,
-/// using the same killed-over-viable rule as the headline score.
-fn visibility_summary(
-  results : Array[MutationResult],
-  visibility : MutantVisibility,
-) -> JsonVisibilitySummary {
-  let mut mutants = 0
-  let mut killed = 0
-  let mut survived = 0
-  let mut timeout = 0
-  let mut unviable = 0
-  for result in results {
-    guard result.mutation.visibility == visibility else { continue }
-    mutants = mutants + 1
-    match result.outcome {
-      Killed => killed = killed + 1
-      Survived => survived = survived + 1
-      Timeout => timeout = timeout + 1
-      Unviable => unviable = unviable + 1
-    }
-  }
-  {
-    mutants,
-    killed,
-    survived,
-    timeout,
-    unviable,
-    score: mutation_score(killed, survived, timeout),
-  }
-}
-
-///|
 fn build_report(
   root : String,
   moon_version : String?,
@@ -163,7 +60,6 @@ fn build_report(
   results : Array[MutationResult],
   skipped : Array[SkippedFile],
   files : Map[String, String],
-  score : Double,
   regressions~ : Array[String] = [],
   target~ : String? = None,
   inactive~ : Array[Mutation] = [],
@@ -174,20 +70,6 @@ fn build_report(
   diff_metadata~ : JsonDiffSelection? = None,
   mutation_engine~ : String = "per-mutant",
 ) -> JsonReport {
-  let mutants : Array[JsonMutation] = []
-  let mut reused = 0
-  for result in results {
-    mutants.push(json_mutation(result))
-    if result.reused {
-      reused = reused + 1
-    }
-  }
-  let counts = count_outcomes(results)
-  let (kills_by_kind, property_only_kills) = kill_counts(results)
-  let skipped_files : Array[JsonSkippedFile] = []
-  for entry in skipped {
-    skipped_files.push({ path: entry.path, error: entry.error, })
-  }
   {
     schema: 4,
     execution: "completed",
@@ -228,20 +110,9 @@ fn build_report(
     baseline_check_ms: Some(baseline_check_ms),
     baseline_test_ms: Some(baseline_test_ms),
     test_scope,
-    mutants,
-    summary: {
-      killed: counts.0,
-      survived: counts.1,
-      timeout: counts.2,
-      unviable: counts.3,
-      reused,
-      score,
-      kills_by_kind,
-      property_only_kills,
-      score_public: visibility_summary(results, Public),
-      score_private: visibility_summary(results, Private),
-    },
-    skipped_files,
+    mutants: results.map(json_mutation),
+    summary: summarize(results),
+    skipped_files: skipped,
     files_version: fingerprint_set_version,
     files: Some(files),
     regressions,

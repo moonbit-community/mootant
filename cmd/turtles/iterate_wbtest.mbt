@@ -458,7 +458,6 @@ async test "schema four target provenance is explicit and cannot cross backend" 
       [result],
       [],
       files,
-      0.0,
       target=Some("native"),
     )
     write_json_report(path, report)
@@ -495,7 +494,6 @@ async test "schema four target provenance is explicit and cannot cross backend" 
       [result],
       [],
       files,
-      0.0,
     )
     write_json_report(path, default_report)
     assert_true(@fs.read_file(path).text().contains("\"target\": null"))
@@ -529,7 +527,6 @@ async test "iterate refuses verdicts from another mutation engine or a legacy re
       [result],
       [],
       files,
-      100.0,
       mutation_engine=engine,
     )
     write_json_report(path, report)

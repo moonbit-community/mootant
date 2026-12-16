@@ -66,9 +66,6 @@ type JsonReport
 type JsonSelection
 
 #derive(@json.ToJson)
-type JsonSkippedFile
-
-#derive(@json.ToJson)
 type JsonSummary
 
 #derive(@debug.Debug, @json.ToJson)
@@ -116,6 +113,7 @@ type SchemataPlan
 
 type SchemataRewriteResult
 
+#derive(@json.ToJson)
 type SkippedFile
 
 #derive(Eq, @debug.Debug, @json.ToJson)

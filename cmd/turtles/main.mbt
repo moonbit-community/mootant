@@ -293,70 +293,6 @@ async fn execute_with_config(config : Config) -> Int32 {
     diff_snapshots=snapshots,
     expected_files=if diff_metadata is Some(_) { Some(files) } else { None },
   )
-  let counts = count_outcomes(results)
-  let score = mutation_score(counts.0, counts.1, counts.2)
-  let reused = results.filter(result => result.reused).length()
-  println("")
-  println("Mutation testing complete:")
-  match config.target {
-    Some(selected) => println("  target:    \{selected}")
-    None => ()
-  }
-  println("  killed:    \{counts.0}")
-  println("  survived:  \{counts.1}")
-  println("  timeout:   \{counts.2}")
-  println("  unviable:  \{counts.3}")
-  if inactive.length() > 0 {
-    println("  inactive:  \{inactive.length()} (excluded from score)")
-  }
-  if reused > 0 {
-    println("  reused:    \{reused}")
-  }
-  println("  score:     \{score}%")
-  if diff_metadata is Some(_) {
-    println(
-      "  scope:     score applies only to selected mutants, not the full module",
-    )
-    if results.is_empty() {
-      println(
-        "  empty:     100% is the empty-set score, not a full-module result",
-      )
-    }
-  }
-  let public_split = visibility_summary(results, Public)
-  if public_split.mutants > 0 {
-    let public_viable = public_split.killed +
-      public_split.survived +
-      public_split.timeout
-    println(
-      "  public:    \{public_split.score}% (\{public_split.killed}/\{public_viable} viable killed, \{public_split.mutants} mutants)",
-    )
-  }
-  let private_split = visibility_summary(results, Private)
-  if private_split.mutants > 0 {
-    let private_viable = private_split.killed +
-      private_split.survived +
-      private_split.timeout
-    println(
-      "  private:   \{private_split.score}% (\{private_split.killed}/\{private_viable} viable killed, \{private_split.mutants} mutants)",
-    )
-  }
-  let test_split = visibility_summary(results, Test)
-  if test_split.mutants > 0 {
-    println(
-      "  test:      \{test_split.mutants} mutant(s) in test blocks (outside the score split)",
-    )
-  }
-  match config.fail_under {
-    Some(threshold) =>
-      if score >= threshold {
-        println("  threshold: >=\{threshold}% met")
-      } else {
-        println("  threshold: >=\{threshold}% NOT met")
-      }
-    None => ()
-  }
-
   let regressions = if config.emit_regressions {
     write_regression_templates(output_dir, results)
   } else {
@@ -375,7 +311,6 @@ async fn execute_with_config(config : Config) -> Int32 {
     results,
     skipped,
     files,
-    score,
     regressions~,
     target=config.target,
     inactive~,
@@ -386,6 +321,9 @@ async fn execute_with_config(config : Config) -> Int32 {
     diff_metadata~,
     mutation_engine~,
   )
+  for line in summary_lines(report, config.fail_under) {
+    println(line)
+  }
   write_output_dir(output_dir, root, results, report, default_dir)
   if config.emit_regressions {
     println("  regressions: \{regressions.length()} template(s)")
@@ -412,7 +350,8 @@ async fn execute_with_config(config : Config) -> Int32 {
     }
   }
 
-  final_exit_code(counts.1, counts.2, score, config.fail_under)
+  let { survived, timeout, score, .. } = report.summary
+  final_exit_code(survived, timeout, score, config.fail_under)
 }
 
 ///|
@@ -460,4 +399,62 @@ async fn main {
 ///|
 fn describe_mutation(mutation : Mutation) -> String {
   "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{mutation.replacement}"
+}
+
+///|
+/// Rendering consumes the same final report that is written to disk.
+fn summary_lines(report : JsonReport, threshold : Double?) -> Array[String] {
+  let s = report.summary
+  let lines = ["", "Mutation testing complete:"]
+  if report.target is String(target) {
+    lines.push("  target:    \{target}")
+  }
+  lines.append([
+    "  killed:    \{s.killed}",
+    "  survived:  \{s.survived}",
+    "  timeout:   \{s.timeout}",
+    "  unviable:  \{s.unviable}",
+  ])
+  if report.inactive_mutants > 0 {
+    lines.push("  inactive:  \{report.inactive_mutants} (excluded from score)")
+  }
+  if s.reused > 0 {
+    lines.push("  reused:    \{s.reused}")
+  }
+  lines.push("  score:     \{s.score}%")
+  if report.selection.scope == "diff" {
+    lines.push(
+      "  scope:     score applies only to selected mutants, not the full module",
+    )
+    if report.mutants.is_empty() {
+      lines.push(
+        "  empty:     100% is the empty-set score, not a full-module result",
+      )
+    }
+  }
+  for
+    (label, split) in [
+      ("public:    ", s.score_public),
+      ("private:   ", s.score_private),
+    ] {
+    if split.mutants > 0 {
+      let viable = split.mutants - split.unviable
+      lines.push(
+        "  \{label}\{split.score}% (\{split.killed}/\{viable} viable killed, \{split.mutants} mutants)",
+      )
+    }
+  }
+  let tests = report.mutants.length() -
+    s.score_public.mutants -
+    s.score_private.mutants
+  if tests > 0 {
+    lines.push(
+      "  test:      \{tests} mutant(s) in test blocks (outside the score split)",
+    )
+  }
+  if threshold is Some(value) {
+    let status = if s.score >= value { "met" } else { "NOT met" }
+    lines.push("  threshold: >=\{value}% \{status}")
+  }
+  lines
 }

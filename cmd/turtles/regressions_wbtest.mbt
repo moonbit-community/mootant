@@ -163,7 +163,6 @@ test "build_report carries the regressions field" {
     [],
     [],
     Map([]),
-    100.0,
     regressions=["regressions/m-abc.mbt"],
   )
   let output = @json.to_json(report).stringify()
