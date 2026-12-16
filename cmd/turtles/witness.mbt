@@ -145,157 +145,18 @@ fn witness_appendix(
 }
 
 ///|
-fn pkg_quickcheck_alias(entries : Array[(String, String?)]) -> String? {
-  for (path, alias_) in entries {
-    if path == "moonbitlang/core/quickcheck" {
-      return Some(pkg_import_alias(path, alias_))
-    }
-  }
-  None
-}
-
-///|
-/// Three-valued evaluation is exclusive to QuickCheck lookup. Unknown targets
-/// or conditions must never be assumed inactive.
-fn quickcheck_condition_value(
-  condition : @moon_config.Condition,
-  target : String?,
-) -> Bool? {
-  match condition {
-    Bool(value) => Some(value)
-    Target("native" | "js" | "wasm" | "wasm-gc" | "llvm" as name) =>
-      match target {
-        Some("native" | "js" | "wasm" | "wasm-gc" | "llvm" as selected) =>
-          Some(name == selected)
-        _ => None
-      }
-    Target(_) => None
-    Not(inner) => quickcheck_condition_value(inner, target).map(value => !value)
-    All(items) => {
-      let mut unknown = false
-      for item in items {
-        match quickcheck_condition_value(item, target) {
-          Some(false) => return Some(false)
-          None => unknown = true
-          Some(true) => ()
-        }
-      }
-      if unknown {
-        None
-      } else {
-        Some(true)
-      }
-    }
-    Any(items) => {
-      let mut unknown = false
-      for item in items {
-        match quickcheck_condition_value(item, target) {
-          Some(true) => return Some(true)
-          None => unknown = true
-          Some(false) => ()
-        }
-      }
-      if unknown {
-        None
-      } else {
-        Some(false)
-      }
-    }
-  }
-}
-
-///|
-/// Unlike purity inference, QuickCheck binding needs no knowledge of unrelated
-/// imports. Remove conditional blocks only for this narrow lookup, then reject
-/// every possible conditional shadow of its package path or effective alias.
-fn pkg_text_quickcheck_resolution(
-  text : String,
-  scope : String,
-  target~ : String? = None,
-) -> (Bool, String?) {
-  let parsed = @moon_config.parse_moon_pkg(text)
-  if !parsed.diagnostics.errors.is_empty() {
-    return (true, None)
-  }
-  let unconditional : Array[@moon_config.Statement] = []
-  let conditional : Array[@moon_config.ImportItem] = []
-  for statement in parsed.ast.0 {
-    if statement
-      is @moon_config.Statement::Import(
-        items~,
-        kind~,
-        conditions~,
-        keyword_loc~,
-        list_loc~,
-        loc~,
-      ) {
-      let visible = match kind {
-        Normal => true
-        Test => scope == "test"
-        Wbtest => scope == "wbtest"
-      }
-      if visible && !conditions.is_empty() {
-        // Multiple cfg attributes are conjunctive. One definitely false
-        // attribute suffices; unknown attributes never do.
-        if conditions.any(condition => {
-            condition.parsed is Some(parsed) &&
-            quickcheck_condition_value(parsed, target) == Some(false)
-          }) {
-          continue
-        }
-        if conditions.all(condition => {
-            condition.parsed is Some(parsed) &&
-            quickcheck_condition_value(parsed, target) == Some(true)
-          }) {
-          // This normalization is local to QuickCheck lookup. The purity
-          // resolver still sees the original conditional statements.
-          unconditional.push(
-            @moon_config.Statement::Import(
-              items~,
-              kind~,
-              conditions=[],
-              keyword_loc~,
-              list_loc~,
-              loc~,
-            ),
-          )
-          continue
-        }
-        for item in items {
-          conditional.push(item)
-        }
-        continue
-      }
-    }
-    unconditional.push(statement)
-  }
-  guard pkg_quickcheck_alias(pkg_ast_import_entries(unconditional, scope))
-    is Some(alias_) else {
-    for item in conditional {
-      if item.path == "moonbitlang/core/quickcheck" ||
-        pkg_import_alias(item.path, item.alias_.map(pair => pair.0)) ==
-        "quickcheck" {
-        return (true, None)
-      }
-    }
-    return (false, None)
-  }
-  for item in conditional {
-    if item.path == "moonbitlang/core/quickcheck" ||
-      pkg_import_alias(item.path, item.alias_.map(pair => pair.0)) == alias_ {
-      return (true, None)
-    }
-  }
-  (true, Some(alias_))
-}
-
-///|
 fn pkg_text_quickcheck_alias(
   text : String,
   scope : String,
   target~ : String? = None,
 ) -> String? {
-  pkg_text_quickcheck_resolution(text, scope, target~).1
+  resolve_binding(
+    @moon_config.parse_moon_pkg(text),
+    "moonbitlang/core/quickcheck",
+    Some("quickcheck"),
+    scope,
+    target~,
+  ).1
 }
 
 ///|
@@ -347,8 +208,10 @@ async fn ensure_quickcheck_import_binding(
       return None
     }
     let effective = pkg_text_import_entries(text, scope)
-    let (present_or_ambiguous, alias_) = pkg_text_quickcheck_resolution(
-      text,
+    let (present_or_ambiguous, alias_) = resolve_binding(
+      parsed,
+      "moonbitlang/core/quickcheck",
+      Some("quickcheck"),
       scope,
       target~,
     )
@@ -360,38 +223,9 @@ async fn ensure_quickcheck_import_binding(
         return None
       }
     }
-    let mut legacy : @moon_config.Expr? = None
-    for statement in parsed.ast.0 {
-      let fields = match statement {
-        @moon_config.Statement::Assign(field) => [field]
-        @moon_config.Statement::Expr(
-          @moon_config.Expr::Apply(name="options", args~, ..),
-        ) => args
-        _ => []
-      }
-      for field in fields {
-        if field.key == "import" {
-          if legacy is Some(_) {
-            return None
-          }
-          legacy = Some(field.value)
-        }
-      }
-    }
+    let legacy = legacy_source_list(parsed) catch { _ => return None }
     if legacy is Some(value) {
-      guard pkg_legacy_import_entries(value) is Some(_) else { return None }
-      guard value is @moon_config.Expr::Array(loc~, ..) else { return None }
-      // The parser reports Unicode scalar offsets; String slices use UTF-16.
-      let mut start = 0
-      let mut scalars = 0
-      for ch in text.iter() {
-        if scalars == loc.start.cnum {
-          break
-        }
-        start += ch.to_string().length()
-        scalars += 1
-      }
-      guard start >= 0 && start < text.length() && text[start] == '[' else {
+      guard legacy_insert_position(text, value) is Some(start) else {
         return None
       }
       let updated = text[:start + 1].to_owned() +
@@ -426,10 +260,8 @@ async fn ensure_quickcheck_import_binding(
       }
     }
     let effective = pkg_last_path_entries(visible)
-    for (path, alias_) in effective {
-      if path == "moonbitlang/core/quickcheck" {
-        return Some(pkg_import_alias(path, alias_))
-      }
+    if import_alias_for(effective, "moonbitlang/core/quickcheck") is Some(name) {
+      return Some(name)
     }
     for (path, alias_) in effective {
       if pkg_import_alias(path, alias_) == "quickcheck" {

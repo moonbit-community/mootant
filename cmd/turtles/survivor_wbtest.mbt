@@ -1220,20 +1220,20 @@ async test "unrelated conditional import produces a real witness but shadows fai
 ///|
 test "QuickCheck condition evaluation is three valued and target explicit" {
   let unknown = @moon_config.Condition::Target("js")
-  assert_eq(quickcheck_condition_value(unknown, None), None)
-  assert_eq(quickcheck_condition_value(Target("future"), Some("native")), None)
-  assert_eq(quickcheck_condition_value(unknown, Some("native")), Some(false))
-  assert_eq(quickcheck_condition_value(Not(Bool(false)), None), Some(true))
+  assert_eq(import_condition_value(unknown, None), None)
+  assert_eq(import_condition_value(Target("future"), Some("native")), None)
+  assert_eq(import_condition_value(unknown, Some("native")), Some(false))
+  assert_eq(import_condition_value(Not(Bool(false)), None), Some(true))
   assert_eq(
-    quickcheck_condition_value(All([Bool(false), unknown]), None),
+    import_condition_value(All([Bool(false), unknown]), None),
     Some(false),
   )
-  assert_eq(quickcheck_condition_value(All([Bool(true), unknown]), None), None)
+  assert_eq(import_condition_value(All([Bool(true), unknown]), None), None)
   assert_eq(
-    quickcheck_condition_value(Any([Bool(true), unknown]), None),
+    import_condition_value(Any([Bool(true), unknown]), None),
     Some(true),
   )
-  assert_eq(quickcheck_condition_value(Any([Bool(false), unknown]), None), None)
+  assert_eq(import_condition_value(Any([Bool(false), unknown]), None), None)
   for
     cfg in [
       "false", "not(true)", "all(false, target = \"js\")", "any(false, false)",
@@ -1516,4 +1516,21 @@ async test "black-box self collision withholds only that alias" {
     }
     assert_eq(ensure_quickcheck_import(root, ".", scope="test"), Some("active"))
   })
+}
+
+///|
+test "generated env and QuickCheck bindings agree on conditional aliases" {
+  for (pkg, alias_) in [("env", "turtles_env"), ("quickcheck", "quickcheck")] {
+    let text = "import { \"moonbitlang/core/\{pkg}\" @\{alias_} }\n#cfg(target=\"js\")\nimport { \"user/other\" @\{alias_} }\n"
+    let resolve = target => {
+      if pkg == "env" {
+        pkg_text_env_resolution(text, target~).1
+      } else {
+        pkg_text_quickcheck_alias(text, "source", target~)
+      }
+    }
+    assert_eq(resolve(None), None)
+    assert_eq(resolve(Some("native")), Some(alias_))
+    assert_eq(resolve(Some("js")), None)
+  }
 }

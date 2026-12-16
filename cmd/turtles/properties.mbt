@@ -8,24 +8,6 @@
 let property_marker : String = "// turtles: generated property suggestion"
 
 ///|
-/// The package qualifier for generated calls: the module name's last
-/// segment for the root package, else the package dir's last segment.
-fn pkg_qualifier(entry : FnInfo, module_name : String?) -> String {
-  let base = if entry.pkg == "." {
-    match module_name {
-      Some(name) => name
-      None => entry.pkg
-    }
-  } else {
-    entry.pkg
-  }
-  match base.rev_find("/") {
-    Some(slash) => base[slash + 1:].to_owned()
-    None => base
-  }
-}
-
-///|
 /// `f(e0, e1, ...)` honouring each parameter's label.
 fn call_with(callee : String, entry : FnInfo, exprs : Array[String]) -> String {
   let args : Array[String] = []
@@ -101,7 +83,7 @@ fn suggestion_file(
   target : String?,
   module_name : String?,
 ) -> String {
-  let qualifier = pkg_qualifier(entry, module_name)
+  let qualifier = pkg_self_alias(entry.pkg, module_name)
   let callee = "@\{qualifier}.\{entry.name}"
   let mutid = mutation_id(result.mutation)
   let target_line = match target {
