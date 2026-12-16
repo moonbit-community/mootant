@@ -462,7 +462,7 @@ async fn run_pbt_witness(
   timeout_command : String?,
   target~ : String? = None,
 ) -> Unit {
-  let manifest = Ref(snapshot_workspace(workspace))
+  let worker = Workspace::capture(workspace, reference)
   for i, result in results {
     if !(result.outcome is Survived) {
       continue
@@ -499,9 +499,7 @@ async fn run_pbt_witness(
       workspace, entry, result, helper, guard_name, witness_name, test_timeout_ms,
       timeout_command, target,
     )
-    sweep_workspace(workspace, reference, manifest.val) catch {
-      _ => manifest.val = rebuild_workspace(workspace, reference)
-    }
+    worker.reset()
   }
 }
 

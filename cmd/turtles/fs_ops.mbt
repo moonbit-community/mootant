@@ -530,9 +530,7 @@ async fn sweep_dir(
   reference : String,
   manifest : WorkspaceManifest,
 ) -> Unit {
-  let names = @fs.readdir(dir, include_hidden=true, sort=true) catch {
-    _ => return
-  }
+  let names = @fs.readdir(dir, include_hidden=true, sort=true)
   for name in names {
     let full = path_join(dir, name)
     let kind = @fs.kind(full, follow_symlink=false)

@@ -506,7 +506,11 @@ async fn build_and_verify_direct_plan(
     timeout_command,
   )
   sweep_workspace(warm_worker, schemata_ref, warm_manifest) catch {
-    _ => return None
+    _ => {
+      // Discard the plan together with the invalidated warm binaries.
+      ignore(rebuild_workspace(warm_worker, schemata_ref))
+      return None
+    }
   }
   if outcome != Survived || kills is Some(_) || completed != expected_total {
     return None

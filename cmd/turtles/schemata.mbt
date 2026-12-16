@@ -1627,16 +1627,11 @@ async fn run_schemata_pool(
           copy_tree(schemata_plan.schemata_ref, schemata_plan.schemata_ref, dir)
           dir
         }
-        let manifest = Ref(snapshot_workspace(workspace))
-        let reset = () => {
-          sweep_workspace(workspace, schemata_plan.schemata_ref, manifest.val) catch {
-            _ =>
-              manifest.val = rebuild_workspace(
-                workspace,
-                schemata_plan.schemata_ref,
-              )
-          }
-        }
+        let worker = Workspace::capture(
+          workspace,
+          schemata_plan.schemata_ref,
+          shared_build=w == 0 && schemata_plan.direct_plan is Some(_),
+        )
         while true {
           let pos = next_pos.val
           if pos >= ready.length() {
@@ -1653,15 +1648,9 @@ async fn run_schemata_pool(
           }
           let started = @async.now()
           errdefer @async.protect_from_cancel(() => {
-            ignore(
-              sweep_workspace(
-                workspace,
-                schemata_plan.schemata_ref,
-                manifest.val,
-              ) catch {
-                _ => ()
-              },
-            )
+            worker.reset() catch {
+              _ => ()
+            }
           })
           let direct = match schemata_plan.direct_plan {
             Some(direct_plan) =>
@@ -1683,7 +1672,7 @@ async fn run_schemata_pool(
               if direct is Some(_) {
                 // The direct runner invokes test executables in sequence.
                 // Recheck its timeout with Moon's own parallel test runner.
-                reset()
+                worker.reset()
               }
               let args = mutant_test_args(packages)
               let cmd_result = run_moon_command(
@@ -1702,7 +1691,7 @@ async fn run_schemata_pool(
             }
           }
           let duration_ms = @async.now() - started
-          reset()
+          worker.reset()
           // An unattributed crash (non-zero exit without `--test-failure-json`
           // records) can result from stack overflow when schemata inhibits tail
           // call optimization on a recursive function. Re-verify in the

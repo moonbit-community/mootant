@@ -235,7 +235,7 @@ async fn run_pbt_amplify(
   timeout_command : String?,
   target~ : String? = None,
 ) -> Unit {
-  let manifest = Ref(snapshot_workspace(workspace))
+  let worker = Workspace::capture(workspace, reference)
   for i, result in results {
     if !(result.outcome is Survived) {
       continue
@@ -262,9 +262,7 @@ async fn run_pbt_amplify(
         is CommandSuccess
       _ => false
     }
-    sweep_workspace(workspace, reference, manifest.val) catch {
-      _ => manifest.val = rebuild_workspace(workspace, reference)
-    }
+    worker.reset()
     if !control_ok {
       println(
         "warning: amplification skipped for \{mutation_id(result.mutation)}: amplified original check/test failed or timed out",
@@ -272,11 +270,11 @@ async fn run_pbt_amplify(
       continue
     }
     let mutation = result.mutation
-    let target_file = path_join(workspace, mutation.path)
-    let source = @fs.read_file(target_file).text() catch { _ => continue }
-    let mutated = apply_mutation(source, mutation) catch { _ => continue }
-    @fs.write_file(target_file, mutated) catch {
-      _ => continue
+    worker.apply(mutation) catch {
+      _ => {
+        worker.reset()
+        continue
+      }
     }
     rewrite_amplified_workspace(workspace, index, factor)
     let killed = match
@@ -308,9 +306,7 @@ async fn run_pbt_amplify(
         },
       }
     }
-    sweep_workspace(workspace, reference, manifest.val) catch {
-      _ => manifest.val = rebuild_workspace(workspace, reference)
-    }
+    worker.reset()
   }
 }
 

@@ -607,7 +607,7 @@ async fn baseline_test_run(
   target~ : String? = None,
 ) -> Int64 {
   let test_args = mutant_test_args(None)
-  let manifest = snapshot_workspace(workspace)
+  let baseline = Workspace::capture(workspace, reference)
   let first_started = @async.now()
   let first = run_moon_command(
     workspace,
@@ -623,9 +623,7 @@ async fn baseline_test_run(
     _ => ()
   }
   let first_kills = last_test_failures(workspace)
-  sweep_workspace(workspace, reference, manifest) catch {
-    _ => ()
-  }
+  baseline.reset()
   let second_started = @async.now()
   let second = run_moon_command(
     workspace,
@@ -744,49 +742,16 @@ fn effective_timeouts(
 /// tracks content, so a restored source rebuilds cleanly and a
 /// timeout-killed build leaves no stale outputs.
 async fn run_one_mutant(
-  workspace : String,
-  reference : String,
-  manifest : Ref[WorkspaceManifest],
+  worker : Workspace,
   mutation : Mutation,
   classify : async (String, Mutation) -> (Outcome, Array[String]?, Array[Kill]?),
 ) -> MutationResult {
-  let target = path_join(workspace, mutation.path)
-  let original_source = @fs.read_file(target).text() catch {
-    _ => {
-      manifest.val = rebuild_workspace(workspace, reference)
-      @fs.read_file(path_join(workspace, mutation.path)).text()
-    }
-  }
-  let mutated_source = apply_mutation(original_source, mutation) catch {
-    error => {
-      // A failed apply means the workspace drifted from its snapshot;
-      // rebuild once, then give up loudly if it still does not hold.
-      manifest.val = rebuild_workspace(workspace, reference)
-      let restored = @fs.read_file(path_join(workspace, mutation.path)).text()
-      apply_mutation(restored, mutation) catch {
-        _ =>
-          fail(
-            "mutation cannot be applied even after workspace rebuild: \{error}",
-          )
-      }
-    }
-  }
-  @fs.write_file(target, mutated_source)
+  worker.apply(mutation)
   let started = @async.now()
-  // If classify raises, sweep best-effort before propagating so a failed
-  // run cannot leave a mutated file for the next mutant.
-  errdefer @async.protect_from_cancel(() => {
-    ignore(
-      sweep_workspace(workspace, reference, manifest.val) catch {
-        _ => ()
-      },
-    )
-  })
-  let (outcome, packages, kills) = classify(workspace, mutation)
+  errdefer @async.protect_from_cancel(() => worker.reset() catch { _ => () })
+  let (outcome, packages, kills) = classify(worker.root, mutation)
   let duration_ms = @async.now() - started
-  sweep_workspace(workspace, reference, manifest.val) catch {
-    _ => manifest.val = rebuild_workspace(workspace, reference)
-  }
+  worker.reset()
   {
     mutation,
     outcome,
@@ -827,7 +792,7 @@ async fn run_mutation_pool(
       group.spawn_bg(() => {
         @fs.mkdir(workspace, recursive=true)
         copy_tree(reference, reference, workspace)
-        let manifest = Ref(snapshot_workspace(workspace))
+        let worker = Workspace::capture(workspace, reference)
         while true {
           let index = next_index.val
           if index >= total {
@@ -845,13 +810,7 @@ async fn run_mutation_pool(
             }
             None => ()
           }
-          let result = run_one_mutant(
-            workspace,
-            reference,
-            manifest,
-            mutations[index],
-            classify,
-          )
+          let result = run_one_mutant(worker, mutations[index], classify)
           slots[index] = Some(result)
           completed.val = completed.val + 1
           println(
