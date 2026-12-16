@@ -273,6 +273,13 @@ Nested MoonBit modules — child directories carrying their own `moon.mod`/`moon
 
 On Windows, symlinks require privilege elevation and are dereference-copied instead of recreated.
 
+## Using the scanner as a library
+
+Import `"f4ah6o/turtles/mutation"` from the current source checkout to scan a
+string and apply individual edits in memory. The scanner returns candidates
+and skipped blocks in discovery order. See [the library example](docs/moonbit-parser.md#moonbit-boundary)
+for the operator predicate and UTF-8 offset contract.
+
 ## Implementation notes
 
 `turtles` itself is a native MoonBit executable. The CLI, configuration parser, mutation discovery/application, temporary-workspace handling, subprocess execution, timeout handling, bounded parallelism, classification, and JSON reporting are all written in MoonBit. There is no Rust or Cargo implementation.

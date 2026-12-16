@@ -206,15 +206,16 @@ async fn discover_mutations(
       Some(bytes) => @utf8.decode(bytes)
       None => @fs.read_file(path_join(root, relative)).text()
     }
-    let found = scan_source(relative, source, project_config, skipped_blocks~) catch {
+    let found = @mutation.scan(relative, source, enabled=g => {
+      project_config.operator_enabled(g)
+    }) catch {
       error => {
         skipped.push({ path: relative, error: error.to_string(), })
         continue
       }
     }
-    for mutation in found {
-      mutations.push(mutation)
-    }
+    mutations.append(found.mutations)
+    skipped_blocks.append(found.skipped_blocks)
   }
   mutations
 }

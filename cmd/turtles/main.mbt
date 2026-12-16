@@ -456,3 +456,8 @@ async fn main {
   }
   @env.exit(exit_code)
 }
+
+///|
+fn describe_mutation(mutation : Mutation) -> String {
+  "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{mutation.replacement}"
+}

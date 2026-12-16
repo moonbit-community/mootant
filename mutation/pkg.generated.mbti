@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/turtles/mutation"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn apply_mutation(String, Mutation) -> String raise
+
+pub fn operator_group_default_enabled(OperatorGroup) -> Bool
+
+pub fn operator_group_from_string(String) -> OperatorGroup raise
+
+pub fn operator_group_name(OperatorGroup) -> String
+
+pub fn scan(String, String, enabled? : (OperatorGroup) -> Bool) -> ScanResult raise
+
+pub fn visibility_name(MutantVisibility) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum MutantVisibility {
+  Public
+  Private
+  Test
+}
+
+#derive(Eq)
+pub(all) struct Mutation {
+  path : String
+  start : Int32
+  end : Int32
+  line : Int32
+  column : Int32
+  group : OperatorGroup
+  original : String
+  replacement : String
+  visibility : MutantVisibility
+}
+
+#derive(Eq)
+pub(all) enum OperatorGroup {
+  Comparison
+  Boolean
+  Arithmetic
+  Literal
+  Condition
+  Body
+  Boundary
+}
+
+pub struct ScanResult {
+  mutations : Array[Mutation]
+  skipped_blocks : Array[SkippedBlock]
+}
+
+pub(all) struct SkippedBlock {
+  path : String
+  line : Int32
+}
+
+// Type aliases
+
+// Traits

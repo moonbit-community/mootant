@@ -1,5 +1,5 @@
 ///|
-struct OpSpec {
+priv struct OpSpec {
   group : OperatorGroup
   original : String
   replacement : String
@@ -34,24 +34,23 @@ fn operator_specs() -> Array[OpSpec] {
 }
 
 ///|
-fn same_mutation_identity(left : Mutation, right : Mutation) -> Bool {
-  left.path == right.path &&
-  left.start == right.start &&
-  left.end == right.end &&
-  left.replacement == right.replacement
+/// Multiple visitors can propose the same edit. The file and original
+/// bytes are fixed during a scan. Keep the first group for each edit.
+fn edit_key(m : Mutation) -> (Int32, Int32, String) {
+  (m.start, m.end, m.replacement)
 }
 
 ///|
-struct AstCandidateVisitor {
+priv struct AstCandidateVisitor {
   path : String
   bytes : Bytes
   boundaries : Array[Int32]
   specs : Array[OpSpec]
-  project_config : ProjectConfig
+  enabled : (OperatorGroup) -> Bool
+  seen : Map[(Int32, Int32, String), Unit]
   /// impl start offsets (scalar) excluded by a turtles skip marker
   skipped_starts : Map[Int32, Bool]
-  /// out-param: receives one entry per skipped top-level block
-  skipped_blocks : Array[SkippedBlock]?
+  skipped_blocks : Array[SkippedBlock]
   /// trait name -> method name -> (declared return type, is async):
   /// `impl` methods inherit their signature, so `ret_ty` there is None
   trait_methods : Map[String, Map[String, (@syntax.Type?, Bool)]]
@@ -85,14 +84,9 @@ fn AstCandidateVisitor::append_mutation(
     replacement,
     visibility: self.current_visibility,
   }
-  let mut duplicate = false
-  for previous in self.mutations {
-    if same_mutation_identity(previous, mutation) {
-      duplicate = true
-      break
-    }
-  }
-  if !duplicate {
+  let key = edit_key(mutation)
+  if !self.seen.contains(key) {
+    self.seen[key] = ()
     self.mutations.push(mutation)
   }
 }
@@ -106,7 +100,7 @@ fn AstCandidateVisitor::record(
   line : Int32,
   column : Int32,
 ) -> Unit {
-  if !self.project_config.operator_enabled(spec.group) {
+  if !(self.enabled)(spec.group) {
     return
   }
   let start = @source.source_byte_offset(self.boundaries, start_scalar)
@@ -139,7 +133,7 @@ fn AstCandidateVisitor::record_range(
   line : Int32,
   column : Int32,
 ) -> Unit {
-  if !self.project_config.operator_enabled(group) {
+  if !(self.enabled)(group) {
     return
   }
   let start = @source.source_byte_offset(self.boundaries, start_scalar)
@@ -497,7 +491,7 @@ fn AstCandidateVisitor::record_body(
   is_async : Bool,
   decl_body : @syntax.DeclBody,
 ) -> Unit {
-  if !self.project_config.operator_enabled(Body) {
+  if !(self.enabled)(Body) {
     return
   }
   // `async` bodies may suspend; `extern`/FFI declarations (DeclStubs) and
@@ -527,11 +521,7 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl(self, impl_)
   self.current_visibility = impl_visibility(impl_)
   let start = impl_.loc().start.cnum
   if self.skipped_starts.contains(start) {
-    match self.skipped_blocks {
-      Some(blocks) =>
-        blocks.push({ path: self.path, line: impl_.loc().start.lnum, })
-      None => ()
-    }
+    self.skipped_blocks.push({ path: self.path, line: impl_.loc().start.lnum, })
     return
   }
   @syntax.IterVisitor::visit_Impl(@syntax.IterVisitor::base(self), impl_)
@@ -610,31 +600,35 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl_TopImpl(
 }
 
 ///|
-fn scan_source(
+/// Scan one source string without accessing the filesystem or running Moon.
+/// The caller supplies the logical path and can override operator selection.
+pub fn scan(
   path : String,
   source : String,
-  project_config : ProjectConfig,
-  skipped_blocks? : Array[SkippedBlock],
-) -> Array[Mutation] raise {
+  enabled~ : (OperatorGroup) -> Bool = operator_group_default_enabled,
+) -> ScanResult raise {
   let { bytes, boundaries, impls, } = @source.parse(path, source)
   let visitor = AstCandidateVisitor::{
     path,
     bytes,
     boundaries,
     specs: operator_specs(),
-    project_config,
+    enabled,
+    seen: Map([]),
     skipped_starts: skipped_impl_starts(impls, source),
-    skipped_blocks,
+    skipped_blocks: [],
     trait_methods: collect_trait_methods(impls),
     current_visibility: Private,
     mutations: [],
   }
   impls.each(impl_ => @syntax.IterVisitor::visit_Impl(visitor, impl_))
-  visitor.mutations
+  { mutations: visitor.mutations, skipped_blocks: visitor.skipped_blocks, }
 }
 
 ///|
-fn apply_mutation(source : String, mutation : Mutation) -> String raise {
+/// Apply one byte-addressed edit. Reject out-of-bounds ranges and changes
+/// to the original span since discovery.
+pub fn apply_mutation(source : String, mutation : Mutation) -> String raise {
   let bytes = @utf8.encode(source)
   guard mutation.start >= 0 &&
     mutation.end >= mutation.start &&
@@ -651,9 +645,4 @@ fn apply_mutation(source : String, mutation : Mutation) -> String raise {
   output.write_string_utf8(mutation.replacement)
   output.write_bytesview(bytes[mutation.end:])
   @utf8.decode(output.to_bytes())
-}
-
-///|
-fn describe_mutation(mutation : Mutation) -> String {
-  "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{mutation.replacement}"
 }

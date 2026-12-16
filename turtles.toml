@@ -1,7 +1,7 @@
 # turtles self-verification configuration.
 #
 # `moon run cmd/turtles -- --dir .` mutates turtles' own production sources
-# under cmd/turtles/ and classifies each mutant with `moon check` +
+# under cmd/turtles/, mutation/, and internal/ and classifies each mutant with `moon check` +
 # `moon test` in the copied workspace. Test files (*_test.mbt, *_wbtest.mbt)
 # are never mutated; the unit tests and the QuickCheck property suite
 # (*_pbt_wbtest.mbt) kill mutants at the "test" phase.
@@ -11,4 +11,4 @@
 # fixtures/basic — never "." — so self-mutation can never recurse. It runs
 # the whole fixture sweep twice, so give the outer run room when wiring it
 # into a per-mutant gate: use --timeout 300 or higher.
-include = ["cmd/turtles/", "internal/source/"]
+include = ["cmd/turtles/", "internal/source/", "mutation/"]

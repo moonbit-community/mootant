@@ -15,8 +15,6 @@ type AmplifyEdits
 
 type AmplifyVisitor
 
-type AstCandidateVisitor
-
 #derive(Eq)
 type CommandResult
 
@@ -85,18 +83,7 @@ type ModuleIndex
 
 type MoonPlan
 
-#derive(Eq, @debug.Debug)
-type MutantVisibility
-
-#derive(Eq)
-type Mutation
-
 type MutationResult
-
-type OpSpec
-
-#derive(Eq)
-type OperatorGroup
 
 #derive(Eq)
 type Outcome
@@ -128,8 +115,6 @@ type SchemataPkgRuntime
 type SchemataPlan
 
 type SchemataRewriteResult
-
-type SkippedBlock
 
 type SkippedFile
 

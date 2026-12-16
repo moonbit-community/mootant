@@ -220,7 +220,7 @@ test "iterate refuses reuse when an unmutated fingerprint file changed" {
 test "identity is content-anchored, not line-anchored" {
   // Same span+texts, different recorded line -> same identity.
   let m1 = mk_mutation("a.mbt", 10, 11, "+", "-")
-  let m2 = {
+  let m2 : Mutation = {
     path: "a.mbt",
     start: 10,
     end: 11,

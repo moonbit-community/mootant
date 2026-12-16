@@ -1,4 +1,19 @@
 ///|
+/// Exercise the same configuration predicate as CLI discovery.
+fn scan_source(
+  path : String,
+  text : String,
+  config : ProjectConfig,
+  skipped_blocks? : Array[SkippedBlock],
+) -> Array[Mutation] raise {
+  let scan = @mutation.scan(path, text, enabled=g => config.operator_enabled(g))
+  if skipped_blocks is Some(blocks) {
+    blocks.append(scan.skipped_blocks)
+  }
+  scan.mutations
+}
+
+///|
 fn has_mutation(
   mutations : Array[Mutation],
   original : String,
@@ -302,76 +317,12 @@ test "logical and condition groups select independently" {
 }
 
 ///|
-test "mutation identity is explicitly deduplicated" {
-  let source = "a + b"
-  let bytes = @utf8.encode(source)
-  let visitor = AstCandidateVisitor::{
-    path: "sample.mbt",
-    bytes,
-    boundaries: @source.source_byte_boundaries(bytes),
-    specs: operator_specs(),
-    project_config: default_project_config(),
-    skipped_starts: Map([]),
-    skipped_blocks: None,
-    trait_methods: Map([]),
-    current_visibility: Private,
-    mutations: [],
-  }
-  // Look the spec up by content so appending to the table cannot silently
-  // change which operator this test records twice.
-  let mut plus : OpSpec? = None
-  for spec in operator_specs() {
-    if spec.original == "+" && spec.replacement == "-" {
-      plus = Some(spec)
-    }
-  }
-  let plus = plus.unwrap()
-  visitor.record(plus, 2, 3, 1, 3)
-  visitor.record(plus, 2, 3, 1, 3)
-  inspect(visitor.mutations.length(), content="1")
-}
-
-///|
 test "parser failure does not fall back to lexical scanning" {
   try scan_source("broken.mbt", "fn broken(", default_project_config()) catch {
     _ => ()
   } noraise {
     _ => fail("parser failure unexpectedly produced mutation candidates")
   }
-}
-
-///|
-test "mutation identity compares every field" {
-  let base : Mutation = {
-    path: "a.mbt",
-    start: 1,
-    end: 2,
-    line: 3,
-    column: 4,
-    group: Comparison,
-    original: "x",
-    replacement: "y",
-    visibility: Private,
-  }
-  assert_true(same_mutation_identity(base, base))
-  for
-    changed in [
-      { ..base, path: "b.mbt", },
-      { ..base, start: 0, },
-      { ..base, end: 5, },
-      { ..base, replacement: "z", },
-    ] {
-    assert_false(same_mutation_identity(base, changed))
-  }
-  assert_true(
-    same_mutation_identity(base, {
-      ..base,
-      line: 9,
-      column: 9,
-      group: Literal,
-      original: "q",
-    }),
-  )
 }
 
 ///|
@@ -701,7 +652,7 @@ test "comparison and boundary share a position in table order with distinct ids"
   inspect(mutations.length(), content="8")
   // Discovery is per function in source order; within one position the
   // comparison mutant is recorded before the boundary mutant.
-  let expected = [
+  let expected : Array[(String, String, OperatorGroup)] = [
     ("<", ">", Comparison),
     ("<", "<=", Boundary),
     ("<=", ">", Comparison),

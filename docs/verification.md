@@ -19,7 +19,7 @@ plus property-based tests and an end-to-end binary check:
 The root `turtles.toml` is the checked-in self-verification config:
 
 ```toml
-include = ["cmd/turtles/"]
+include = ["cmd/turtles/", "internal/source/", "mutation/"]
 ```
 
 Run it with a generous per-command timeout (each mutant pays a `moon check`

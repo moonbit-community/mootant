@@ -1,54 +1,14 @@
 ///|
-#derive(Eq)
-enum OperatorGroup {
-  Comparison
-  Boolean
-  Arithmetic
-  Literal
-  Condition
-  Body
-  Boundary
-}
-
-///|
-fn operator_group_from_string(value : String) -> OperatorGroup raise {
-  match value {
-    "comparison" | "comparisons" => Comparison
-    "boolean" | "boolean-logic" => Boolean
-    "arithmetic" => Arithmetic
-    "literal" | "boolean-literal" | "boolean-literals" => Literal
-    "condition" | "conditions" => Condition
-    "body" | "bodies" => Body
-    "boundary" => Boundary
-    other =>
-      fail(
-        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, or boundary",
-      )
-  }
-}
-
-///|
-fn operator_group_name(group : OperatorGroup) -> String {
-  match group {
-    Comparison => "comparison"
-    Boolean => "boolean"
-    Arithmetic => "arithmetic"
-    Literal => "literal"
-    Condition => "condition"
-    Body => "body"
-    Boundary => "boundary"
-  }
-}
-
-///|
-/// Groups enabled when neither `turtles.toml` nor `--operators` names a list.
-/// The match is exhaustive on purpose: a new group joins the defaults only by
-/// decision, never by falling through a leftover "not Body" test.
-fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
-  match group {
-    Comparison | Boolean | Arithmetic | Literal | Condition => true
-    Body | Boundary => false
-  }
+using @mutation {
+  type OperatorGroup,
+  type Mutation,
+  type MutantVisibility,
+  type SkippedBlock,
+  operator_group_from_string,
+  operator_group_name,
+  operator_group_default_enabled,
+  visibility_name,
+  apply_mutation,
 }
 
 ///|
@@ -66,24 +26,11 @@ fn default_project_config() -> ProjectConfig {
 ///|
 fn ProjectConfig::path_enabled(self : ProjectConfig, path : String) -> Bool {
   let path = path.replace_all(old="\\", new="/")
-  let mut included = self.include_patterns.is_empty()
-  if !included {
-    for pattern in self.include_patterns {
-      if path.contains(pattern) {
-        included = true
-        break
-      }
-    }
-  }
-  if !included {
-    return false
-  }
-  for pattern in self.exclude_patterns {
-    if path.contains(pattern) {
-      return false
-    }
-  }
-  true
+  (
+    self.include_patterns.is_empty() ||
+    self.include_patterns.any(p => path.contains(p))
+  ) &&
+  !self.exclude_patterns.any(p => path.contains(p))
 }
 
 ///|
@@ -93,14 +40,7 @@ fn ProjectConfig::operator_enabled(
 ) -> Bool {
   match self.operators {
     None => operator_group_default_enabled(group)
-    Some(operators) => {
-      for operator in operators {
-        if operator == group {
-          return true
-        }
-      }
-      false
-    }
+    Some(operators) => operators.contains(group)
   }
 }
 
@@ -129,20 +69,6 @@ struct Config {
 
 ///|
 #derive(Eq)
-struct Mutation {
-  path : String
-  start : Int32
-  end : Int32
-  line : Int32
-  column : Int32
-  group : OperatorGroup
-  original : String
-  replacement : String
-  visibility : MutantVisibility
-}
-
-///|
-#derive(Eq)
 enum Outcome {
   Killed
   Survived
@@ -157,28 +83,6 @@ fn outcome_name(outcome : Outcome) -> String {
     Survived => "SURVIVED"
     Timeout => "TIMEOUT"
     Unviable => "UNVIABLE"
-  }
-}
-
-///|
-/// Visibility of the top-level declaration enclosing a mutant. Every
-/// `pub` form — `pub`, `pub(all)`, `pub(open)`, ... — is public; `priv`
-/// and the implicit default are private. `test` blocks carry no
-/// visibility marker, so their mutants sit in their own bucket, outside
-/// the public/private score split entirely.
-#derive(Eq, Debug)
-enum MutantVisibility {
-  Public
-  Private
-  Test
-}
-
-///|
-fn visibility_name(visibility : MutantVisibility) -> String {
-  match visibility {
-    Public => "public"
-    Private => "private"
-    Test => "test"
   }
 }
 
@@ -277,14 +181,6 @@ struct JsonSkippedFile {
 struct SkippedFile {
   path : String
   error : String
-}
-
-///|
-/// A top-level block excluded from mutation discovery by a skip marker
-/// (`#turtles.skip` or a `// turtles: skip` line comment).
-struct SkippedBlock {
-  path : String
-  line : Int32
 }
 
 ///|

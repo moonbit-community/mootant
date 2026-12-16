@@ -318,8 +318,7 @@ async test "mutant ordering does not change classifications" {
     let mut mismatched = false
     for result in forward {
       for other in backward {
-        if same_mutation_identity(result.mutation, other.mutation) &&
-          result.outcome != other.outcome {
+        if result.mutation == other.mutation && result.outcome != other.outcome {
           mismatched = true
         }
       }
@@ -464,7 +463,7 @@ async test "mutation pool bounds concurrency and preserves discovery order" {
     assert_true(max_in_flight.val > 1)
     assert_true(max_in_flight.val <= 3)
     for i, result in results {
-      assert_true(same_mutation_identity(result.mutation, mutations[i]))
+      assert_true(result.mutation == mutations[i])
     }
     inspect(
       results.map(result => outcome_name(result.outcome)).join(","),

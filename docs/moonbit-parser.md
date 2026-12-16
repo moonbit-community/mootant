@@ -12,7 +12,7 @@ The official `moonbitlang/parser` module exposes:
 - source `Location` values
 - visitor APIs for traversing and transforming syntax trees
 
-This is enough structure for the syntax-aware mutation discovery implemented in `cmd/turtles/scanner.mbt`.
+This is enough structure for the syntax-aware mutation discovery implemented in `mutation/scanner.mbt`.
 
 ## Stability constraint
 
@@ -28,14 +28,28 @@ source. Discovery surfaces diagnostics, schemata falls back to standalone
 edits, and optional analysis skips unsupported input.
 
 The mutation scanner returns byte-addressed edits and records declaration
-visibility. `cmd/turtles/types.mbt` defines the current edit fields.
+visibility. `mutation/types.mbt` defines the current edit fields.
 
-The rest of turtles should continue to own:
+To use the pure scanner, import `"f4ah6o/turtles/mutation"` in `moon.pkg`.
+Pass a logical path and source text. The optional predicate selects the
+operator groups. Omitting it selects the CLI defaults.
+
+```moonbit
+test "preview an equality boundary edit" {
+  let text = "fn below(x : Int) -> Bool { x < 10 }"
+  let scan = @mutation.scan("limits.mbt", text, enabled=group => group == Boundary)
+  assert_eq(scan.mutations.length(), 1)
+  let edited = @mutation.apply_mutation(text, scan.mutations[0])
+  assert_eq(edited, "fn below(x : Int) -> Bool { x <= 10 }")
+}
+```
+
+`scan.skipped_blocks` records skipped declarations. The CLI owns the
+following concerns outside the library.
 
 - module and source discovery
 - include/exclude configuration
 - temporary-workspace isolation
-- mutation application
 - `moon check` / `moon test`
 - timeout handling and outcome classification
 - reporting
