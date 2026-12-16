@@ -1168,8 +1168,6 @@ struct SchemataPkgRuntime {
 struct SchemataPlan {
   /// Schemata entries verified by `moon check` and ready for env-switched runs.
   ready : Array[SchemataEntry]
-  /// Indices (into `active_mutations`) that must run through the single-mutant pool.
-  fallback_indices : Array[Int32]
   /// Pre-built schemata workspace directory (clean sources + runtime).
   schemata_ref : String
   /// Optional pre-warmed worker-0 workspace that already ran the ID=0 sanity check.
@@ -1252,7 +1250,6 @@ async fn apply_schemata_files(
   reference : String,
   file_states : Map[String, SchemataFileState],
   pkg_runtimes : Map[String, SchemataPkgRuntime],
-  fallback_set : Map[Int32, Bool],
 ) -> Map[String, Map[Int32, Int32]] {
   let file_line_map : Map[String, Map[Int32, Int32]] = Map([])
   for entry in file_states {
@@ -1266,9 +1263,6 @@ async fn apply_schemata_files(
     let rt = match pkg_runtimes.get(state.pkg_dir) {
       Some(rt) => rt
       None => {
-        for item in state.active_entries {
-          fallback_set[item.original_index] = true
-        }
         state.active_entries = []
         restore_file_from_ref(schemata_ref, reference, state.path) catch {
           _ => ()
@@ -1282,17 +1276,11 @@ async fn apply_schemata_files(
       state.active_entries,
       rt.active_fn,
     )
-    let remaining : Array[SchemataEntry] = []
-    for item in state.active_entries {
-      if result.included_ids.contains(item.mutant_id) &&
-        !result.fallback_ids.contains(item.mutant_id) {
-        remaining.push(item)
-      } else {
-        fallback_set[item.original_index] = true
-      }
-    }
-    state.active_entries = remaining
-    if remaining.is_empty() {
+    state.active_entries = state.active_entries.filter(item => {
+      result.included_ids.contains(item.mutant_id) &&
+      !result.fallback_ids.contains(item.mutant_id)
+    })
+    if state.active_entries.is_empty() {
       restore_file_from_ref(schemata_ref, reference, state.path) catch {
         _ => ()
       }
@@ -1323,7 +1311,12 @@ async fn prepare_schemata(
   target~ : String? = None,
 ) -> SchemataPlan {
   let schemata_ref = path_join(temp, "schemata-ref")
-  let fallback_set : Map[Int32, Bool] = Map([])
+  let fallback : SchemataPlan = {
+    ready: [],
+    schemata_ref,
+    warm_worker: None,
+    direct_plan: None,
+  }
   let all_unreused : Array[Int32] = []
   for i in 0..<mutations.length() {
     if reuse[i] is None {
@@ -1331,39 +1324,26 @@ async fn prepare_schemata(
     }
   }
   if all_unreused.is_empty() {
-    return {
-      ready: [],
-      fallback_indices: [],
-      schemata_ref,
-      warm_worker: None,
-      direct_plan: None,
-    }
+    return fallback
   }
   @fs.mkdir(schemata_ref, recursive=true)
   copy_tree(reference, reference, schemata_ref)
   let pkg_dirs = collect_pkg_dirs(schemata_ref)
   let file_states : Map[String, SchemataFileState] = Map([])
-  let id_to_index : Map[Int32, Int32] = Map([])
-  let mut next_id = 1
-  for idx in all_unreused {
+  for pos, idx in all_unreused {
     let mutation = mutations[idx]
     let path = mutation.path
     let pkg_dir = pkg_dir_of(pkg_dirs, path)
     let entry : SchemataEntry = {
       original_index: idx,
-      mutant_id: next_id,
+      mutant_id: pos + 1,
       mutation,
     }
-    id_to_index[next_id] = idx
-    next_id = next_id + 1
     match file_states.get(path) {
       Some(state) => state.active_entries.push(entry)
       None => {
         let source = @fs.read_file(path_join(reference, path)).text() catch {
-          _ => {
-            fallback_set[idx] = true
-            continue
-          }
+          _ => continue
         }
         file_states[path] = {
           path,
@@ -1400,7 +1380,7 @@ async fn prepare_schemata(
     }
   }
   let mut file_line_map = apply_schemata_files(
-    schemata_ref, reference, file_states, pkg_runtimes, fallback_set,
+    schemata_ref, reference, file_states, pkg_runtimes,
   )
   // Phase 2: Fast `moon check` filtering loop.
   let max_rounds = 16
@@ -1464,62 +1444,27 @@ async fn prepare_schemata(
         }
         for entry in file_states {
           let state = entry.1
-          let kept : Array[SchemataEntry] = []
-          for item in state.active_entries {
-            if evict_ids.contains(item.mutant_id) {
-              fallback_set[item.original_index] = true
-            } else {
-              kept.push(item)
-            }
-          }
-          state.active_entries = kept
+          state.active_entries = state.active_entries.filter(item => {
+            !evict_ids.contains(item.mutant_id)
+          })
         }
         file_line_map = apply_schemata_files(
-          schemata_ref, reference, file_states, pkg_runtimes, fallback_set,
+          schemata_ref, reference, file_states, pkg_runtimes,
         )
       }
     }
   }
   if !check_ok {
-    // Evict any remaining entries cleanly to fallback.
-    for entry in file_states {
-      for item in entry.1.active_entries {
-        fallback_set[item.original_index] = true
-      }
-      entry.1.active_entries = []
-    }
-    return {
-      ready: [],
-      fallback_indices: all_unreused,
-      schemata_ref,
-      warm_worker: None,
-      direct_plan: None,
-    }
-  }
-  // Collect verified schemata entries in original discovery order.
-  let ready_by_idx : Map[Int32, SchemataEntry] = Map([])
-  for entry in file_states {
-    for item in entry.1.active_entries {
-      ready_by_idx[item.original_index] = item
-    }
+    return fallback
   }
   let ready : Array[SchemataEntry] = []
-  let fallback_indices : Array[Int32] = []
-  for idx in all_unreused {
-    match ready_by_idx.get(idx) {
-      Some(item) => ready.push(item)
-      None => fallback_indices.push(idx)
-    }
+  for _, state in file_states {
+    ready.append(state.active_entries)
   }
   if ready.is_empty() {
-    return {
-      ready: [],
-      fallback_indices: all_unreused,
-      schemata_ref,
-      warm_worker: None,
-      direct_plan: None,
-    }
+    return fallback
   }
+  ready.sort_by((a, b) => a.original_index - b.original_index)
   // Sanity test ID=0 in worker-0 with `-v`: confirms zero behavior drift under
   // schemata, pre-builds worker-0's `_build` test binaries, and lets us capture
   // & verify a direct binary test plan.
@@ -1535,34 +1480,20 @@ async fn prepare_schemata(
     target~,
   )
   let verbose_log = read_moon_output(warm_worker).unwrap_or("")
-  sweep_workspace(warm_worker, schemata_ref, warm_manifest) catch {
-    _ => {
-      force_rmdir(warm_worker) catch {
-        _ => ()
-      }
-      return {
-        ready: [],
-        fallback_indices: all_unreused,
-        schemata_ref,
-        warm_worker: None,
-        direct_plan: None,
-      }
-    }
+  let restored = try {
+    sweep_workspace(warm_worker, schemata_ref, warm_manifest)
+    true
+  } catch {
+    _ => false
   }
-  if sanity != CommandSuccess {
+  if !restored || sanity != CommandSuccess {
     println(
       "warning: schemata ID=0 sanity test did not pass; falling back to per-mutant compilation",
     )
     force_rmdir(warm_worker) catch {
       _ => ()
     }
-    return {
-      ready: [],
-      fallback_indices: all_unreused,
-      schemata_ref,
-      warm_worker: None,
-      direct_plan: None,
-    }
+    return fallback
   }
   let direct_plan = build_and_verify_direct_plan(
     warm_worker, schemata_ref, warm_manifest, verbose_log, test_timeout_ms, timeout_command,
@@ -1574,171 +1505,5 @@ async fn prepare_schemata(
       )
     None => ()
   }
-  ignore(id_to_index)
-  {
-    ready,
-    fallback_indices,
-    schemata_ref,
-    warm_worker: Some(warm_worker),
-    direct_plan,
-  }
-}
-
-///|
-async fn run_schemata_pool(
-  temp : String,
-  schemata_plan : SchemataPlan,
-  total : Int32,
-  jobs : Int32,
-  test_timeout_ms : Int32,
-  plan : TestPlan?,
-  timeout_command : String?,
-  target~ : String? = None,
-  slots : Array[MutationResult?],
-  completed : Ref[Int32],
-) -> Array[Int32] {
-  let ready = schemata_plan.ready
-  let retry_indices : Array[Int32] = []
-  if ready.is_empty() {
-    return retry_indices
-  }
-  let next_pos = Ref(0)
-  let worker_count = if jobs < ready.length() { jobs } else { ready.length() }
-  @async.with_task_group(group => {
-    for w in 0..<worker_count {
-      group.spawn_bg(() => {
-        let workspace = if w == 0 {
-          match schemata_plan.warm_worker {
-            Some(existing) => existing
-            None => {
-              let dir = path_join(temp, "schemata-worker-0")
-              @fs.mkdir(dir, recursive=true)
-              copy_tree(
-                schemata_plan.schemata_ref,
-                schemata_plan.schemata_ref,
-                dir,
-              )
-              dir
-            }
-          }
-        } else {
-          let dir = path_join(temp, "schemata-worker-\{w}")
-          @fs.mkdir(dir, recursive=true)
-          copy_tree(schemata_plan.schemata_ref, schemata_plan.schemata_ref, dir)
-          dir
-        }
-        let worker = Workspace::capture(
-          workspace,
-          schemata_plan.schemata_ref,
-          shared_build=w == 0 && schemata_plan.direct_plan is Some(_),
-        )
-        while true {
-          let pos = next_pos.val
-          if pos >= ready.length() {
-            break
-          }
-          next_pos.val = pos + 1
-          let entry = ready[pos]
-          let packages = match plan {
-            Some(p) => p.test_packages_for(entry.mutation)
-            None => None
-          }
-          let extra_env : Map[String, String] = {
-            "TURTLES_MUTANT_ID": entry.mutant_id.to_string(),
-          }
-          let started = @async.now()
-          errdefer @async.protect_from_cancel(() => {
-            worker.reset() catch {
-              _ => ()
-            }
-          })
-          let direct = match schemata_plan.direct_plan {
-            Some(direct_plan) =>
-              Some(
-                run_direct_test_plan(
-                  workspace,
-                  direct_plan,
-                  packages,
-                  test_timeout_ms,
-                  timeout_command,
-                  extra_env~,
-                ),
-              )
-            None => None
-          }
-          let (outcome, kills) = match direct {
-            Some((outcome, kills, _)) if outcome != Timeout => (outcome, kills)
-            _ => {
-              if direct is Some(_) {
-                // The direct runner invokes test executables in sequence.
-                // Recheck its timeout with Moon's own parallel test runner.
-                worker.reset()
-              }
-              let args = mutant_test_args(packages)
-              let cmd_result = run_moon_command(
-                workspace,
-                args,
-                test_timeout_ms,
-                timeout_command,
-                target~,
-                extra_env~,
-              )
-              match cmd_result {
-                CommandSuccess => (Survived, None)
-                CommandFailure => (Killed, last_test_failures(workspace))
-                CommandTimeout => (Timeout, None)
-              }
-            }
-          }
-          let duration_ms = @async.now() - started
-          worker.reset()
-          // An unattributed crash (non-zero exit without `--test-failure-json`
-          // records) can result from stack overflow when schemata inhibits tail
-          // call optimization on a recursive function. Re-verify in the
-          // pristine single-mutant pool so verdicts stay identical to
-          // `--no-schemata`.
-          let unattributed_crash = outcome == Killed &&
-            (match kills {
-              None => true
-              Some(list) => list.is_empty()
-            })
-          if unattributed_crash {
-            retry_indices.push(entry.original_index)
-            continue
-          }
-          let result : MutationResult = {
-            mutation: entry.mutation,
-            outcome,
-            duration_ms,
-            reused: false,
-            packages,
-            kills,
-            witness: None,
-            witness_skipped: None,
-            amplified: None,
-          }
-          slots[entry.original_index] = Some(result)
-          completed.val = completed.val + 1
-          println(
-            "[\{completed.val}/\{total}] \{outcome_name(result.outcome)} \{describe_mutation(entry.mutation)}\{describe_kills(result)}",
-          )
-        }
-        if w > 0 || schemata_plan.direct_plan is None {
-          force_rmdir(workspace) catch {
-            _ => ()
-          }
-        }
-      })
-    }
-  })
-  // Keep worker-0's `_build` alive until every worker finishes when running
-  // shared read-only binaries via `direct_plan`.
-  if schemata_plan.direct_plan is Some(_) {
-    match schemata_plan.warm_worker {
-      Some(dir) => force_rmdir(dir) catch { _ => () }
-      None => ()
-    }
-  }
-  retry_indices.sort()
-  retry_indices
+  { ready, schemata_ref, warm_worker: Some(warm_worker), direct_plan, }
 }

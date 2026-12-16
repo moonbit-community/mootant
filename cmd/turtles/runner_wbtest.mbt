@@ -433,9 +433,8 @@ async test "mutation pool bounds concurrency and preserves discovery order" {
     let results = run_mutation_pool(
       pool_dir,
       reference,
-      mutations,
+      MutationBatch::new(mutations, Array::make(mutations.length(), None)),
       3,
-      Array::make(mutations.length(), None),
       (_workspace, mutation) => {
         in_flight.val = in_flight.val + 1
         if in_flight.val > max_in_flight.val {
@@ -501,9 +500,8 @@ async test "jobs=1 keeps mutant runs sequential" {
     let results = run_mutation_pool(
       pool_dir,
       reference,
-      mutations,
+      MutationBatch::new(mutations, Array::make(mutations.length(), None)),
       1,
-      Array::make(mutations.length(), None),
       (_workspace, _mutation) => {
         in_flight.val = in_flight.val + 1
         if in_flight.val > max_in_flight.val {
@@ -546,9 +544,8 @@ async test "a failing mutant run fails the pool" {
       run_mutation_pool(
         pool_dir,
         reference,
-        mutations,
+        MutationBatch::new(mutations, Array::make(mutations.length(), None)),
         2,
-        Array::make(mutations.length(), None),
         (_w, _m) => {
           @async.sleep(5)
           fail("classifier exploded")
@@ -693,4 +690,49 @@ test "effective_timeouts scales off baselines with a 10s floor" {
   let (hub_check, hub_test) = effective_timeouts(60000, Some(3.0), 9000L, 1000L)
   inspect(hub_check, content="27000")
   inspect(hub_test, content="10000")
+}
+
+///|
+async test "a mixed batch fills only pending slots in original order and refuses duplicate results" {
+  let temp = @fs.tmpdir(prefix="turtles-batch")
+  defer @fs.rmdir(temp, recursive=true)
+  let reference = path_join(temp, "reference")
+  @fs.mkdir(reference)
+  write_file(path_join(reference, "m.mbt"), "a")
+  let mutations = ["b", "c", "d", "e"].map(r => {
+    report_result_with(r, Killed).mutation
+  })
+  let batch = MutationBatch::new(mutations, [
+    None,
+    Some(verdict(mutations[1], Killed, reused=true)),
+    None,
+    None,
+  ])
+  batch.record(3, verdict(mutations[3], Unviable))
+  assert_eq(batch.pending(), [0, 2])
+  let duplicate = try {
+    batch.record(3, verdict(mutations[3], Killed))
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(duplicate)
+  let incomplete = try {
+    ignore(batch.finish())
+    true
+  } catch {
+    _ => false
+  }
+  assert_false(incomplete)
+  let results = run_mutation_pool(temp, reference, batch, 2, (_, m) => {
+    guard m.replacement == "b" || m.replacement == "d" else {
+      fail("reran a completed slot")
+    }
+    (Survived, None, None)
+  })
+  assert_true(results.map(r => r.mutation) == mutations)
+  assert_eq(results.map(r => outcome_name(r.outcome)), [
+    "SURVIVED", "KILLED", "SURVIVED", "UNVIABLE",
+  ])
+  assert_eq(batch.completed, 4)
 }

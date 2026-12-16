@@ -354,7 +354,7 @@ async test "schemata keeps a bare flag condition in the compiled batch" {
       target=Some("native"),
     )
     assert_eq(plan.ready.length(), mutations.length())
-    assert_true(plan.fallback_indices.is_empty())
+    assert_eq(plan.ready.map(e => e.original_index), [0, 1])
   })
 }
 

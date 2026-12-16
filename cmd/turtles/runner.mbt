@@ -543,16 +543,38 @@ async fn classify_mutant(
     CommandTimeout => return (Timeout, None, None)
     CommandSuccess => ()
   }
-  let packages = match plan {
-    Some(plan) => plan.test_packages_for(mutation)
-    None => None
-  }
-  let args = mutant_test_args(packages)
+  let packages = plan.bind(p => p.test_packages_for(mutation))
+  let (outcome, kills) = classify_tests(
+    root,
+    packages,
+    test_timeout_ms,
+    timeout_command,
+    target~,
+  )
+  (outcome, packages, kills)
+}
+
+///|
+async fn classify_tests(
+  root : String,
+  packages : Array[String]?,
+  timeout_ms : Int32,
+  timeout_command : String?,
+  target~ : String? = None,
+  extra_env~ : Map[String, String] = Map([]),
+) -> (Outcome, Array[Kill]?) {
   match
-    run_moon_command(root, args, test_timeout_ms, timeout_command, target~) {
-    CommandSuccess => (Survived, packages, None)
-    CommandFailure => (Killed, packages, last_test_failures(root))
-    CommandTimeout => (Timeout, packages, None)
+    run_moon_command(
+      root,
+      mutant_test_args(packages),
+      timeout_ms,
+      timeout_command,
+      target~,
+      extra_env~,
+    ) {
+    CommandSuccess => (Survived, None)
+    CommandFailure => (Killed, last_test_failures(root))
+    CommandTimeout => (Timeout, None)
   }
 }
 
@@ -735,101 +757,6 @@ fn effective_timeouts(
 }
 
 ///|
-/// Run one mutation inside the worker's persistent workspace. The mutated
-/// file is written in place (no copy), classified, and the workspace is
-/// swept back to its snapshot — manifest files restored byte-for-byte and
-/// stray files from test side effects removed. `_build` stays warm: n2
-/// tracks content, so a restored source rebuilds cleanly and a
-/// timeout-killed build leaves no stale outputs.
-async fn run_one_mutant(
-  worker : Workspace,
-  mutation : Mutation,
-  classify : async (String, Mutation) -> (Outcome, Array[String]?, Array[Kill]?),
-) -> MutationResult {
-  worker.apply(mutation)
-  let started = @async.now()
-  errdefer @async.protect_from_cancel(() => worker.reset() catch { _ => () })
-  let (outcome, packages, kills) = classify(worker.root, mutation)
-  let duration_ms = @async.now() - started
-  worker.reset()
-  {
-    mutation,
-    outcome,
-    duration_ms,
-    reused: false,
-    packages,
-    kills,
-    witness: None,
-    witness_skipped: None,
-    amplified: None,
-  }
-}
-
-///|
-/// Fan mutants out to at most `jobs` workers. Each worker owns one
-/// `worker-N` workspace for the whole run, pulling the next unclaimed
-/// mutation index and writing the result into its own slot, so report order
-/// always matches discovery order no matter how runs interleave. `reuse`
-/// carries results recycled from a prior --iterate run; those indices are
-/// recorded without running. A worker failure fails the task group, which
-/// cancels the remaining workers.
-async fn run_mutation_pool(
-  temp : String,
-  reference : String,
-  mutations : Array[Mutation],
-  jobs : Int32,
-  reuse : Array[MutationResult?],
-  classify : async (String, Mutation) -> (Outcome, Array[String]?, Array[Kill]?),
-) -> Array[MutationResult] {
-  let total = mutations.length()
-  let slots : Array[MutationResult?] = Array::make(total, None)
-  let next_index = Ref(0)
-  let completed = Ref(0)
-  let worker_count = if jobs < total { jobs } else { total }
-  @async.with_task_group(group => {
-    for w in 0..<worker_count {
-      let workspace = path_join(temp, "worker-\{w}")
-      group.spawn_bg(() => {
-        @fs.mkdir(workspace, recursive=true)
-        copy_tree(reference, reference, workspace)
-        let worker = Workspace::capture(workspace, reference)
-        while true {
-          let index = next_index.val
-          if index >= total {
-            break
-          }
-          next_index.val = index + 1
-          match reuse[index] {
-            Some(result) => {
-              slots[index] = Some(result)
-              completed.val = completed.val + 1
-              println(
-                "[\{completed.val}/\{total}] REUSED \{describe_mutation(mutations[index])}",
-              )
-              continue
-            }
-            None => ()
-          }
-          let result = run_one_mutant(worker, mutations[index], classify)
-          slots[index] = Some(result)
-          completed.val = completed.val + 1
-          println(
-            "[\{completed.val}/\{total}] \{outcome_name(result.outcome)} \{describe_mutation(mutations[index])}\{describe_kills(result)}",
-          )
-        }
-        // The workspace is worker-local scratch: the outer tmpdir teardown
-        // removes it, but free the disk eagerly so large modules do not
-        // accumulate N copies for the whole run.
-        force_rmdir(workspace) catch {
-          _ => ()
-        }
-      })
-    }
-  })
-  slots.map(slot => slot.unwrap())
-}
-
-///|
 /// The `reference` tree is snapshotted before any test runs and the baseline
 /// executes on a disposable copy of it, so baseline side effects cannot leak
 /// into mutants and the module's working tree is never touched. Mutants run
@@ -850,7 +777,6 @@ async fn run_mutations(
   pbt_amplify~ : Int32? = None,
   output_dir~ : String = "",
   schemata~ : Bool = true,
-  hover_prune~ : Bool = true,
   diff_snapshots~ : Map[String, Bytes]? = None,
   expected_files~ : Map[String, String]? = None,
 ) -> (
@@ -993,120 +919,59 @@ async fn run_mutations(
         target~,
       )
     }
-    let mut unreused_count = 0
-    for i in 0..<active_mutations.length() {
-      if active_reuse[i] is None {
-        unreused_count = unreused_count + 1
-      }
-    }
-    let results = if schemata && unreused_count >= 2 {
-      let total = active_mutations.length()
-      let slots : Array[MutationResult?] = Array::make(total, None)
-      let completed = Ref(0)
-      let schemata_reuse = active_reuse.copy()
-      for i in 0..<total {
-        match active_reuse[i] {
-          Some(result) => {
-            slots[i] = Some(result)
-            completed.val = completed.val + 1
-            println(
-              "[\{completed.val}/\{total}] REUSED \{describe_mutation(active_mutations[i])}",
-            )
-          }
-          None => ()
-        }
-      }
-      if hover_prune {
-        let pruned = hover_prune_unviable(
-          baseline,
-          active_mutations,
-          schemata_reuse,
-          check_timeout_ms,
-          timeout_command,
-          target~,
+    let batch = MutationBatch::new(active_mutations, active_reuse)
+    if schemata && active_mutations.length() - batch.completed >= 2 {
+      let pruned = hover_prune_unviable(
+        baseline,
+        active_mutations,
+        batch.slots,
+        check_timeout_ms,
+        timeout_command,
+        target~,
+      )
+      if !pruned.is_empty() {
+        println(
+          "Hover: pruned \{pruned.length()} statically UNVIABLE mutant(s)",
         )
-        if !pruned.is_empty() {
-          println(
-            "Hover: pruned \{pruned.length()} statically UNVIABLE mutant(s)",
-          )
-          for i in 0..<total {
-            if pruned.contains(i) {
-              let result : MutationResult = {
-                mutation: active_mutations[i],
-                outcome: Unviable,
-                duration_ms: 0L,
-                reused: false,
-                packages: None,
-                kills: None,
-                witness: None,
-                witness_skipped: None,
-                amplified: None,
-              }
-              slots[i] = Some(result)
-              schemata_reuse[i] = Some(result)
-              completed.val = completed.val + 1
-              println(
-                "[\{completed.val}/\{total}] UNVIABLE \{describe_mutation(active_mutations[i])}",
-              )
-            }
+        for i in 0..<active_mutations.length() {
+          if pruned.contains(i) {
+            batch.record(i, verdict(active_mutations[i], Unviable))
           }
         }
       }
-      let schemata_plan = prepare_schemata(
+      let packed = prepare_schemata(
         temp,
         reference,
         active_mutations,
-        schemata_reuse,
+        batch.slots,
         check_timeout_ms,
         test_timeout_ms,
         timeout_command,
         target~,
       )
-      let all_fallbacks = schemata_plan.fallback_indices.copy()
-      if !schemata_plan.ready.is_empty() {
+      if !packed.ready.is_empty() {
+        let remaining = active_mutations.length() -
+          batch.completed -
+          packed.ready.length()
         println(
-          "Schemata: \{schemata_plan.ready.length()} mutant(s) packed, \{schemata_plan.fallback_indices.length()} fallback",
+          "Schemata: \{packed.ready.length()} mutant(s) packed, \{remaining} fallback",
         )
-        let retry_indices = run_schemata_pool(
+        run_schemata_pool(
           temp,
-          schemata_plan,
-          total,
+          packed,
+          batch,
           jobs,
           test_timeout_ms,
           plan,
           timeout_command,
           target~,
-          slots,
-          completed,
         )
-        for idx in retry_indices {
-          all_fallbacks.push(idx)
-        }
       }
-      if !all_fallbacks.is_empty() {
-        all_fallbacks.sort()
-        let fb_muts : Array[Mutation] = []
-        let fb_reuse : Array[MutationResult?] = []
-        for idx in all_fallbacks {
-          fb_muts.push(active_mutations[idx])
-          fb_reuse.push(None)
-        }
-        let fb_results = run_mutation_pool(
-          temp, reference, fb_muts, jobs, fb_reuse, classify,
-        )
-        for pos in 0..<all_fallbacks.length() {
-          slots[all_fallbacks[pos]] = Some(fb_results[pos])
-        }
-      }
-      force_rmdir(schemata_plan.schemata_ref) catch {
+      force_rmdir(packed.schemata_ref) catch {
         _ => ()
       }
-      slots.map(slot => slot.unwrap())
-    } else {
-      run_mutation_pool(
-        temp, reference, active_mutations, jobs, active_reuse, classify,
-      )
     }
+    let results = run_mutation_pool(temp, reference, batch, jobs, classify)
     // Survivor analyses run after classification, in the issue's fixed
     // order: amplify first (it can still kill), witness and suggestions
     // see only the final survivors. Everything goes through `moon_args`

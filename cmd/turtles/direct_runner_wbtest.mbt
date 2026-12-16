@@ -268,27 +268,26 @@ async test "schemata rechecks a direct timeout with Moon and the same mutant ID"
       test_names: Map([]),
       expected_tests: 1,
     }
-    let slots : Array[MutationResult?] = [None]
-    let retry = run_schemata_pool(
+    let batch = MutationBatch::new([mutation], [None])
+    run_schemata_pool(
       temp,
       {
         ready: [{ original_index: 0, mutant_id: 1, mutation, }],
-        fallback_indices: [],
         schemata_ref: reference,
         warm_worker: Some(worker),
         direct_plan: Some({ commands: [command], expected_total: 1, }),
       },
-      1,
+      batch,
       1,
       3000,
       None,
       timeout_command,
       target=Some("native"),
-      slots,
-      Ref(0),
     )
-    assert_true(retry.is_empty())
-    guard slots[0] is Some(result) else { fail("expected a replay verdict") }
+    assert_true(batch.pending().is_empty())
+    guard batch.slots[0] is Some(result) else {
+      fail("expected a replay verdict")
+    }
     assert_true(result.outcome == Killed)
     assert_true(
       result.kills.unwrap_or([]).any(kill => kill.test_name == "original value"),

@@ -281,21 +281,14 @@ fn ReuseIndex::lookup(
     outcome is (Killed | Unviable) else {
     return None
   }
-  Some({
-    mutation,
-    outcome,
-    duration_ms: 0L,
-    reused: true,
-    packages: None,
-    kills: if outcome is Killed {
-      kills
-    } else {
-      None
-    },
-    witness: None,
-    witness_skipped: None,
-    amplified: None,
-  })
+  Some(
+    verdict(
+      mutation,
+      outcome,
+      reused=true,
+      kills=if outcome is Killed { kills } else { None },
+    ),
+  )
 }
 
 ///|
