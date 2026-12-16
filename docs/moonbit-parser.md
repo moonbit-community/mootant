@@ -128,3 +128,13 @@ does not justify an edit in another arm. Captures of the result by deferred
 work, shadowed inputs, mutable locals and label puns are excluded. Each edit
 is compiled separately. Check both the returned value and the call trace,
 especially when a zero-argument initializer stores a result and returns it.
+
+## Repeated callbacks
+
+`callback` runs a direct call to a synchronous function parameter twice,
+discarding the first result and using the second. It shares `unshare`'s
+call evidence. Arguments must be positional literals or stable identifiers.
+Partial applications, computed arguments, qualified calls and shadowed
+callees do not qualify. A wildcard binding avoids introducing a reference
+to a possibly shadowed `ignore`. The standalone runner exercises effects,
+exceptions and state changes that value-only assertions can miss.

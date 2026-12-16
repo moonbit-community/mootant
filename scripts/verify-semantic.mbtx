@@ -159,4 +159,17 @@ async fn main {
       #|
     ),
   )
+  verify(
+    "callback",
+    2,
+    [("init()", "({ let _ = init(); init() })")],
+    (
+      #|test "a single call is sufficient for initialization" {
+      #|  let calls = Ref(0)
+      #|  ignore(@semantic.initialize(() => { calls.val += 1; 7 }))
+      #|  assert_eq(calls.val, 1)
+      #|}
+      #|
+    ),
+  )
 }
