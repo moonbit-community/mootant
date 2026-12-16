@@ -180,141 +180,72 @@ fn is_moonrun_executable(token : String) -> Bool {
 }
 
 ///|
-/// Parse one command line emitted on stderr by `moon test -v`.
-/// Resolves `_build/...` artifact paths relative to `build_root` so any worker
-/// can invoke the compiled binary from its own isolated `cwd`.
+/// Locate the artifact and test ranges in the three driver protocols.
+/// A native artifact is argv[0]. Node and moonrun receive it as an argument.
+fn driver_arguments(tokens : Array[String]) -> (Int32, String)? {
+  let n = tokens.length()
+  guard n >= 2 else { return None }
+  if n == 2 {
+    return Some((0, tokens[1]))
+  }
+  if is_moonrun_executable(tokens[0]) {
+    let mut ranges = None
+    let mut artifact = None
+    for i in 1..<n {
+      let arg = tokens[i]
+      if arg.has_prefix("--test-args=") {
+        if ranges is Some(_) {
+          return None
+        }
+        ranges = Some(arg[12:].to_owned())
+      } else if arg.has_suffix(".wasm") {
+        if artifact is Some(_) {
+          return None
+        }
+        artifact = Some(i)
+      }
+    }
+    guard artifact is Some(index) && ranges is Some(spec) else { return None }
+    return Some((index, spec))
+  }
+  if tokens[n - 2].has_suffix(".js") {
+    Some((n - 2, tokens[n - 1]))
+  } else {
+    None
+  }
+}
+
+///|
+/// Resolve the one artifact path against the shared build root. Other argv
+/// entries keep their order and are evaluated in the worker's own directory.
 async fn parse_direct_command_line(
   line : String,
   build_root : String,
   module_name : String,
 ) -> DirectTestCommand? {
-  guard split_args(line) is Some(tokens) else { return None }
-  if tokens.length() < 2 {
+  guard split_args(line) is Some(tokens) &&
+    driver_arguments(tokens) is Some((index, spec)) &&
+    count_test_ranges(spec) is Some(expected_tests) &&
+    parse_test_artifact_path(tokens[index]) is Some((rel, dir, info)) else {
     return None
   }
-  // Case 1: Native test binary: `./_build/.../pkg.blackbox_test.exe file:0-5`
-  if tokens.length() == 2 {
-    match (parse_test_artifact_path(tokens[0]), count_test_ranges(tokens[1])) {
-      (Some((rel, pkg_dir, info_rel)), Some(expected_tests)) => {
-        let abs_exe = path_join(build_root, rel)
-        guard @fs.exists(abs_exe) else { return None }
-        let pkg_name = if pkg_dir == "." {
-          module_name
-        } else {
-          "\{module_name}/\{pkg_dir}"
-        }
-        let info_text = @fs.read_file(path_join(build_root, info_rel)).text() catch {
-          _ => ""
-        }
-        return Some({
-          executable: abs_exe,
-          args: [tokens[1]],
-          pkg_name,
-          test_names: parse_test_info_names(info_text),
-          expected_tests,
-        })
-      }
-      _ => ()
-    }
+  let artifact = path_join(build_root, rel)
+  guard @fs.exists(artifact) else { return None }
+  tokens[index] = artifact
+  let metadata = @fs.read_file(path_join(build_root, info)).text() catch {
+    _ => ""
   }
-  // Case 2: Wasm / Wasm-GC via moonrun:
-  // `moonrun --test-args=<ranges> ./_build/.../pkg.blackbox_test.wasm --`
-  if is_moonrun_executable(tokens[0]) && tokens.length() >= 3 {
-    let mut range_spec : String? = None
-    let mut artifact_idx : Int32? = None
-    let mut artifact_parsed : (String, String, String)? = None
-    for i in 1..<tokens.length() {
-      let tok = tokens[i]
-      if tok.has_prefix("--test-args=") {
-        range_spec = Some(tok[12:].to_owned())
-      } else if tok.has_suffix(".wasm") {
-        match parse_test_artifact_path(tok) {
-          Some(info) => {
-            artifact_idx = Some(i)
-            artifact_parsed = Some(info)
-          }
-          None => ()
-        }
-      }
-    }
-    match (range_spec, artifact_idx, artifact_parsed) {
-      (Some(spec), Some(art_i), Some((rel, pkg_dir, info_rel))) =>
-        match count_test_ranges(spec) {
-          Some(expected_tests) => {
-            let abs_wasm = path_join(build_root, rel)
-            guard @fs.exists(abs_wasm) else { return None }
-            let resolved_args : Array[String] = []
-            for i in 1..<tokens.length() {
-              if i == art_i {
-                resolved_args.push(abs_wasm)
-              } else {
-                resolved_args.push(tokens[i])
-              }
-            }
-            let pkg_name = if pkg_dir == "." {
-              module_name
-            } else {
-              "\{module_name}/\{pkg_dir}"
-            }
-            let info_text = @fs.read_file(path_join(build_root, info_rel)).text() catch {
-              _ => ""
-            }
-            return Some({
-              executable: tokens[0],
-              args: resolved_args,
-              pkg_name,
-              test_names: parse_test_info_names(info_text),
-              expected_tests,
-            })
-          }
-          None => ()
-        }
-      _ => ()
-    }
-  }
-  // Case 3: JS via node:
-  // `/path/to/node --enable-source-maps ./_build/.../pkg.blackbox_test.js <ranges>`
-  if tokens.length() >= 3 {
-    let art_i = tokens.length() - 2
-    let range_i = tokens.length() - 1
-    if tokens[art_i].has_suffix(".js") {
-      match
-        (
-          parse_test_artifact_path(tokens[art_i]),
-          count_test_ranges(tokens[range_i]),
-        ) {
-        (Some((rel, pkg_dir, info_rel)), Some(expected_tests)) => {
-          let abs_js = path_join(build_root, rel)
-          guard @fs.exists(abs_js) else { return None }
-          let resolved_args : Array[String] = []
-          for i in 1..<tokens.length() {
-            if i == art_i {
-              resolved_args.push(abs_js)
-            } else {
-              resolved_args.push(tokens[i])
-            }
-          }
-          let pkg_name = if pkg_dir == "." {
-            module_name
-          } else {
-            "\{module_name}/\{pkg_dir}"
-          }
-          let info_text = @fs.read_file(path_join(build_root, info_rel)).text() catch {
-            _ => ""
-          }
-          return Some({
-            executable: tokens[0],
-            args: resolved_args,
-            pkg_name,
-            test_names: parse_test_info_names(info_text),
-            expected_tests,
-          })
-        }
-        _ => ()
-      }
-    }
-  }
-  None
+  Some({
+    executable: tokens[0],
+    args: tokens[1:].to_owned(),
+    pkg_name: if dir == "." {
+      module_name
+    } else {
+      "\{module_name}/\{dir}"
+    },
+    test_names: parse_test_info_names(metadata),
+    expected_tests,
+  })
 }
 
 ///|

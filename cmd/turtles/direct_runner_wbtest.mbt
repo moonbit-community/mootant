@@ -294,3 +294,48 @@ async test "schemata rechecks a direct timeout with Moon and the same mutant ID"
     )
   })
 }
+
+///|
+async test "native, JS and Wasm use the same artifact and test identity rules" {
+  let root = @fs.tmpdir(prefix="turtles-driver")
+  defer @fs.rmdir(root, recursive=true)
+  let dir = "_build/native/debug/test/pkg"
+  @fs.mkdir(path_join(root, dir), recursive=true)
+  write_file(
+    path_join(root, dir + "/__whitebox_test_info.json"),
+    "{\"tests\":{\"lib.mbt\":[{\"index\":0,\"name\":\"example\"}]}}",
+  )
+  let spec = "lib.mbt:0-2"
+  for ext in ["exe", "js", "wasm"] {
+    let rel = dir + "/pkg.whitebox_test." + ext
+    let full = path_join(root, rel)
+    write_file(full, "")
+    let (line, executable, args) = match ext {
+      "exe" => ("\{rel} \{spec}", full, [spec])
+      "js" =>
+        (
+          "node --enable-source-maps \{rel} \{spec}",
+          "node",
+          ["--enable-source-maps", full, spec],
+        )
+      _ =>
+        (
+          "moonrun --test-args=\{spec} \{rel} --",
+          "moonrun",
+          ["--test-args=" + spec, full, "--"],
+        )
+    }
+    guard parse_direct_command_line(line, root, "u/mod") is Some(cmd) else {
+      fail("missing driver for \{ext}")
+    }
+    assert_eq(cmd.executable, executable)
+    assert_eq(cmd.args, args)
+    assert_eq(cmd.pkg_name, "u/mod/pkg")
+    assert_eq(cmd.expected_tests, 2)
+    assert_eq(cmd.test_names.get(test_name_key("lib.mbt", 0)), Some("example"))
+  }
+  assert_true(
+    driver_arguments(["moonrun", "--test-args=" + spec, "a.wasm", "b.wasm"])
+    is None,
+  )
+}
