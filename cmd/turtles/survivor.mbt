@@ -602,20 +602,9 @@ async fn collect_pkg_dirs(root : String) -> Map[String, Bool] {
 /// Owning package dir of a module-relative source path — the deepest
 /// manifest dir containing it.
 fn pkg_dir_of(pkg_dirs : Map[String, Bool], path : String) -> String {
-  let path = path.replace_all(old="\\", new="/")
-  let mut best = "."
-  for dir, _ in pkg_dirs {
-    let contains = if dir == "." { true } else { path.has_prefix(dir + "/") }
-    if contains && dir.length() > best.length() {
-      best = dir
-    }
-  }
-  if best == "." && !pkg_dirs.contains(".") {
-    // No manifest at the root: sources are still attributed to "." so the
-    // witness manifest patch has somewhere to write.
-    return "."
-  }
-  best
+  // Analysis can index loose files under ".". A test plan with unknown
+  // ownership instead requests the module-wide test scope.
+  containing_package(pkg_dirs, path).unwrap_or(".")
 }
 
 ///|

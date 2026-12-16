@@ -261,3 +261,40 @@ test "partition_by_active_source keeps reuse aligned with its mutant" {
   assert_true(active_reuse[0] is Some(_))
   assert_true(active_reuse[1] is None)
 }
+
+///|
+test "package ownership favors a one-character child over the root in either order" {
+  for dirs in [[".", "a", "a/b"], ["a/b", "a", "."]] {
+    let fqns : Map[String, String] = Map([])
+    let manifests : Map[String, Bool] = Map([])
+    for dir in dirs {
+      fqns[dir] = if dir == "." {
+        "test/project"
+      } else {
+        "test/project/" + dir
+      }
+      manifests[dir] = true
+    }
+    let plan : TestPlan = { dir_to_fqn: fqns, observables: Map([]), }
+    for
+      (path, owner) in [
+        ("root.mbt", "."),
+        ("abc/x.mbt", "."),
+        ("a/x.mbt", "a"),
+        ("a/sub/x.mbt", "a"),
+        ("a/b/lib.mbt", "a/b"),
+        ("a\\b\\x.mbt", "a/b"),
+      ] {
+      assert_eq(plan.package_dir_of(path), Some(owner))
+      assert_eq(pkg_dir_of(manifests, path), owner)
+    }
+    assert_eq(
+      plan.test_packages_for(mk_mutation("a/math.mbt", 0, 1, "+", "-")),
+      Some(["test/project/a"]),
+    )
+    fqns.remove(".")
+    manifests.remove(".")
+    assert_eq(plan.package_dir_of("other/file.mbt"), None)
+    assert_eq(pkg_dir_of(manifests, "a/file.mbt"), "a")
+  }
+}

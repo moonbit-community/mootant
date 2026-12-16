@@ -385,21 +385,26 @@ fn PlanBuilder::build(self : PlanBuilder) -> TestPlan? {
 }
 
 ///|
-/// Package dir owning a mutated file: the longest package dir prefix.
-/// Returns None when the file sits outside every known package — callers
-/// then fall back to a module-wide test run.
-fn TestPlan::package_dir_of(self : TestPlan, path : String) -> String? {
-  let mut best : String? = None
-  for dir, _ in self.dir_to_fqn {
-    let matches = if dir == "." { true } else { path.has_prefix(dir + "/") }
-    if matches {
-      match best {
-        Some(current) => if dir.length() > current.length() { best = Some(dir) }
-        None => best = Some(dir)
-      }
+/// Resolve by ancestry, independent of map order. The root sentinel "." is
+/// shallower than any directory, including single-character package names.
+fn[T] containing_package(dirs : Map[String, T], path : String) -> String? {
+  let mut parent = path.replace_all(old="\\", new="/")
+  while parent.rev_find("/") is Some(slash) {
+    parent = parent[:slash].to_owned()
+    if dirs.contains(parent) {
+      return Some(parent)
     }
   }
-  best
+  if dirs.contains(".") {
+    Some(".")
+  } else {
+    None
+  }
+}
+
+///|
+fn TestPlan::package_dir_of(self : TestPlan, path : String) -> String? {
+  containing_package(self.dir_to_fqn, path)
 }
 
 ///|
