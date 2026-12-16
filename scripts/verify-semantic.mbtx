@@ -36,16 +36,14 @@ async fn verify(
     }
     let log = temp + "/run.log"
     let output = @process.redirect_to_file(log)
-    let code = @process.run(
-      "moon",
-      [
-        "run", "cmd/turtles", "--", "--dir", dir, "--operators", group, "--target",
-        "native", "--jobs", "2", "--timeout", "60", "--iterate", "--output-dir",
-        out,
-      ],
-      stdout=output,
-      stderr=output,
-    )
+    let args = [
+      "run", "cmd/turtles", "--", "--dir", dir, "--operators", group, "--target",
+      "native", "--jobs", "2", "--timeout", "60", "--iterate", "--output-dir", out,
+    ]
+    if group == "algebraic" {
+      args.push("--pbt-witness")
+    }
+    let code = @process.run("moon", args, stdout=output, stderr=output)
     let expected = if pass == 2 { 0 } else { 1 }
     guard code == expected else { fail(@fs.read_file(log).text()) }
     let report = @json.parse(@fs.read_file(out + "/report.json").text())
@@ -80,6 +78,11 @@ async fn verify(
         assert_eq(ids[i], id)
       }
       if result == "SURVIVED" {
+        if group == "algebraic" {
+          guard row is { "witness": String(example), .. } && example != "none" else {
+            fail("missing differential witness for \{id}")
+          }
+        }
         lived.push((before, after))
       } else {
         assert_eq(result, "KILLED")
@@ -106,6 +109,22 @@ async fn main {
     (
       #|test "check the independent coordinate" {
       #|  assert_eq(@semantic.copy_point({row:3,column:5,tag:"x"}).column,5)
+      #|}
+      #|
+    ),
+  )
+  verify(
+    "algebraic",
+    13,
+    [
+      ("a + b", "if a < b { a } else { b }"),
+      ("a + b", "if a > b { a } else { b }"),
+      ("(p.1, p.0)", "p"),
+    ],
+    (
+      #|test "addition and reversal have independent examples" {
+      #|  assert_eq(@semantic.combine(2,3),5)
+      #|  assert_eq(@semantic.reverse_pair((1,2)),(2,1))
       #|}
       #|
     ),

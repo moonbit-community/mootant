@@ -136,7 +136,7 @@ fn SchemataCollectVisitor::collect_body(
 ) -> Unit {
   guard decl_body is @syntax.DeclBody::DeclBody(expr~) else { return }
   let (start, end) = @source.loc_bytes(self.boundaries, expr.loc())
-  let muts = self.take_matching(start, end, m => m.group == Body)
+  let muts = self.take_matching(start, end, m => m.group is (Body | Algebraic))
   if muts.is_empty() {
     return
   }

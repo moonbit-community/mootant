@@ -53,6 +53,7 @@ pub(all) enum OperatorGroup {
   Body
   Boundary
   Projection
+  Algebraic
 }
 
 type PackageTypes

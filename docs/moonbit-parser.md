@@ -86,3 +86,17 @@ label puns and assignment targets. For a returned record, the annotated
 destination can constrain reads such as `r.data.line` and `r.data.column`
 even if `data` is imported. This is conservative syntax analysis. Moon
 checks each edit in the target project before testing it.
+
+## Algebraic alternatives
+
+For a synchronous, non-raising function with one or two typed, required
+parameters of the declared result type, `algebraic` tries whole-body
+alternatives. Identity satisfies involution and idempotence. Left and
+right projections satisfy associativity and idempotence. Integer min/max
+and Boolean conjunction/disjunction also satisfy commutativity.
+These statements concern the generated operations. The scanner cannot
+infer an application's intended laws or rule out equivalent mutants.
+
+Use `--operators algebraic --pbt-witness` to search eligible survivors
+for a distinguishing input. A witness demonstrates a difference. Confirm
+the expected answer from the contract before writing the regression.

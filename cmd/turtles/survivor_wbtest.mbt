@@ -1534,3 +1534,10 @@ test "generated env and QuickCheck bindings agree on conditional aliases" {
     assert_eq(resolve(Some("js")), None)
   }
 }
+
+///|
+test "formatted integer names remain eligible for differential witnesses" {
+  for name in ["Int", "Int32", "UInt", "UInt32"] {
+    assert_true(is_value_scalar(name))
+  }
+}
