@@ -10,6 +10,7 @@ pub(all) enum OperatorGroup {
   Boundary
   Projection
   Algebraic
+  Adt
 }
 
 ///|
@@ -24,9 +25,10 @@ pub fn operator_group_from_string(value : String) -> OperatorGroup raise {
     "boundary" => Boundary
     "projection" => Projection
     "algebraic" => Algebraic
+    "adt" => Adt
     other =>
       fail(
-        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, or algebraic",
+        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, or adt",
       )
   }
 }
@@ -43,6 +45,7 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
     Boundary => "boundary"
     Projection => "projection"
     Algebraic => "algebraic"
+    Adt => "adt"
   }
 }
 
@@ -53,7 +56,7 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
 pub fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
   match group {
     Comparison | Boolean | Arithmetic | Literal | Condition => true
-    Body | Boundary | Projection | Algebraic => false
+    Body | Boundary | Projection | Algebraic | Adt => false
   }
 }
 

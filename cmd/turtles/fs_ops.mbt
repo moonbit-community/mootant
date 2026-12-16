@@ -233,7 +233,8 @@ async fn discover_mutations(
   }
   let mutations : Array[Mutation] = []
   let indices : Map[String, @mutation.PackageTypes] = Map([])
-  let needs_types = project_config.operator_enabled(Projection)
+  let needs_types = project_config.operator_enabled(Projection) ||
+    project_config.operator_enabled(Adt)
   for relative in files {
     let source = read_scan_source(root, relative, snapshot_sources)
     let types = if needs_types {

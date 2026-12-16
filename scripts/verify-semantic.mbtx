@@ -129,4 +129,21 @@ async fn main {
       #|
     ),
   )
+  verify(
+    "adt",
+    13,
+    [
+      ("Lost", "Done"),
+      ("Lost", "Waiting"),
+      ("None", "Some(false)"),
+      ("None", "Some(true)"),
+    ],
+    (
+      #|test "unrecognized status and missing value" {
+      #|  assert_eq(@semantic.classify("unknown"),Lost)
+      #|  assert_eq(@semantic.known(false),None)
+      #|}
+      #|
+    ),
+  )
 }

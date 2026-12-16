@@ -99,3 +99,67 @@ fn AstCandidateVisitor::replace_expr(
     loc.start.column(),
   )
 }
+
+///|
+fn PackageTypes::fields(
+  self : PackageTypes,
+  ty : @syntax.Type,
+) -> Array[(String, @syntax.Type)] {
+  match ty {
+    Tuple(tys~, ..) => tys.to_array().mapi((i, t) => (i.to_string(), t))
+    Name(constr_id~, ..) => {
+      guard constr_id.id is Ident(name~) &&
+        self.declarations.get(name) is Some(Some(decl)) &&
+        decl.components is Record(fields~, ..) else {
+        return []
+      }
+      fields.to_array().map(f => (f.name.label, f.ty))
+    }
+    _ => []
+  }
+}
+
+///|
+fn field_type(
+  fields : Array[(String, @syntax.Type)],
+  name : String,
+) -> @syntax.Type? {
+  for (label, ty) in fields {
+    if label == name {
+      return Some(ty)
+    }
+  }
+  None
+}
+
+///|
+/// Edit the selector alone. The parser can include the dot in a tuple
+/// selector's span, so anchor at the checked end of the field expression.
+fn AstCandidateVisitor::replace_selector(
+  self : AstCandidateVisitor,
+  group : OperatorGroup,
+  expr : @syntax.Expr,
+  name : String,
+  other : String,
+) -> Unit {
+  if name == other {
+    return
+  }
+  let finish = expr.loc().end
+  let start = finish.cnum - name.char_length()
+  guard start >= 0 && finish.cnum < self.boundaries.length() else { return }
+  guard @utf8.decode_lossy(
+      self.bytes[self.boundaries[start]:self.boundaries[finish.cnum]],
+    ) ==
+    name else {
+    return
+  }
+  self.record_range(
+    group,
+    other,
+    start,
+    finish.cnum,
+    finish.lnum,
+    finish.column() - name.char_length(),
+  )
+}

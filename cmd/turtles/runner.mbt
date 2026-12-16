@@ -140,7 +140,7 @@ async fn classify_batch(
   let active_mutations = batch.mutations
   if schemata &&
     active_mutations.length() - batch.completed >= 2 &&
-    active_mutations.any(m => m.group != Projection) {
+    active_mutations.any(m => !(m.group is (Projection | Adt))) {
     let pruned = hover_prune_unviable(
       baseline,
       active_mutations,

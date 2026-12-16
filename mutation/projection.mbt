@@ -18,44 +18,12 @@ priv struct Projections {
 }
 
 ///|
-fn PackageTypes::fields(
-  self : PackageTypes,
-  ty : @syntax.Type,
-) -> Array[(String, @syntax.Type)] {
-  match ty {
-    Tuple(tys~, ..) => tys.to_array().mapi((i, t) => (i.to_string(), t))
-    Name(constr_id~, ..) => {
-      guard constr_id.id is Ident(name~) &&
-        self.declarations.get(name) is Some(Some(decl)) &&
-        decl.components is Record(fields~, ..) else {
-        return []
-      }
-      fields.to_array().map(f => (f.name.label, f.ty))
-    }
-    _ => []
-  }
-}
-
-///|
 fn accessor_name(accessor : @syntax.Accessor) -> String? {
   match accessor {
     Index(tuple_index~, ..) => Some(tuple_index.to_string())
     Label(label) => Some(label.name)
     Newtype(..) => None
   }
-}
-
-///|
-fn field_type(
-  fields : Array[(String, @syntax.Type)],
-  name : String,
-) -> @syntax.Type? {
-  for (label, ty) in fields {
-    if label == name {
-      return Some(ty)
-    }
-  }
-  None
 }
 
 ///|
@@ -80,38 +48,6 @@ fn Projections::receiver(
 }
 
 ///|
-/// Edit the selector alone. The parser can include the dot in a tuple
-/// selector's span, so anchor at the checked end of the field expression.
-fn Projections::select(
-  self : Projections,
-  expr : @syntax.Expr,
-  name : String,
-  other : String,
-) -> Unit {
-  if name == other {
-    return
-  }
-  let finish = expr.loc().end
-  let start = finish.cnum - name.char_length()
-  guard start >= 0 else { return }
-  let scanner = self.scanner
-  guard @utf8.decode_lossy(
-      scanner.bytes[scanner.boundaries[start]:scanner.boundaries[finish.cnum]],
-    ) ==
-    name else {
-    return
-  }
-  scanner.record_range(
-    Projection,
-    other,
-    start,
-    finish.cnum,
-    finish.lnum,
-    finish.column() - name.char_length(),
-  )
-}
-
-///|
 fn Projections::read(self : Projections, expr : @syntax.Expr) -> Unit {
   guard expr is Field(record~, accessor~, ..) &&
     self.receiver(record) is Some((_, Some(ty))) &&
@@ -122,7 +58,7 @@ fn Projections::read(self : Projections, expr : @syntax.Expr) -> Unit {
   guard field_type(fields, name).bind(type_key) is Some(key) else { return }
   for (sibling, other) in fields {
     if type_key(other) == Some(key) {
-      self.select(expr, name, sibling)
+      self.scanner.replace_selector(Projection, expr, name, sibling)
     }
   }
 }
@@ -160,7 +96,7 @@ fn Projections::returned_record(
       for (site, path, name, key) in reads {
         for (_, peer, other, kind) in reads {
           if path == peer && key == kind {
-            self.select(site, name, other)
+            self.scanner.replace_selector(Projection, site, name, other)
           }
         }
       }

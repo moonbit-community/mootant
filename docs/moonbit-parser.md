@@ -100,3 +100,21 @@ infer an application's intended laws or rule out equivalent mutants.
 Use `--operators algebraic --pbt-witness` to search eligible survivors
 for a distinguishing input. A witness demonstrates a difference. Confirm
 the expected answer from the contract before writing the regression.
+
+## ADT branch results
+
+`adt` follows declared result types into `match` and `if` branches, including
+tuple elements and record fields. It edits the returned constructors, leaving
+patterns and guards intact. A closed package enum supplies sibling tags.
+Their argument types, field labels and mutability must agree. Unknown
+external enum definitions and ambiguous package declarations supply no tags.
+
+For `Option` and `Result`, the scanner can substitute a closed value for a
+known scalar payload. It only discards a simple identifier, constant or
+unit expression. An `Ok`/`Err` pair with the same payload type can change
+tags without discarding the argument. An isolated constructor outside a
+branch is left alone.
+
+Projection and ADT edits use standalone classification. Algebraic bodies
+can join the existing schemata batch. In mixed runs, edits that the batch
+cannot encode return to their original slots in the standalone pass.

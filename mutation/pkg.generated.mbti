@@ -54,6 +54,7 @@ pub(all) enum OperatorGroup {
   Boundary
   Projection
   Algebraic
+  Adt
 }
 
 type PackageTypes
