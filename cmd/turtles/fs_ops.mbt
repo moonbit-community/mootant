@@ -67,8 +67,6 @@ async fn is_nested_module(dir : String) -> Bool {
 }
 
 ///|
-
-///|
 /// Files that make classification reproducible: every `.mbt` source
 /// (test or not), package/module manifests, and `turtles.toml`. Nested
 /// modules stay out — the root module's `moon test` never builds them.
@@ -84,25 +82,42 @@ fn is_fingerprint_file(name : String) -> Bool {
 }
 
 ///|
-async fn collect_fingerprint_files(
+async fn collect_module_files(
   root : String,
   dir : String,
+  include_file : (String) -> Bool,
   output : Array[String],
+  best_effort~ : Bool = false,
 ) -> Unit {
-  let names = @fs.readdir(dir, include_hidden=true, sort=true)
-  for name in names {
+  for name in module_entries(dir) {
     let full = path_join(dir, name)
-    let kind = @fs.kind(full)
+    let kind = @fs.kind(full) catch {
+      _ if best_effort => continue
+      err => raise err
+    }
     if kind is Directory {
       if !should_skip_dir(name) && !is_nested_module(full) {
-        collect_fingerprint_files(root, full, output)
+        collect_module_files(root, full, include_file, output, best_effort~)
       }
-      continue
-    }
-    if kind is Regular && is_fingerprint_file(name) {
-      output.push(relative_path(root, full))
+    } else if kind is Regular {
+      let relative = relative_path(root, full)
+      if include_file(relative) {
+        output.push(relative)
+      }
     }
   }
+}
+
+///|
+fn mutation_source_enabled(
+  path : String,
+  file_filter : String?,
+  project : ProjectConfig,
+) -> Bool {
+  path.has_suffix(".mbt") &&
+  !is_test_source(path) &&
+  project.path_enabled(path) &&
+  file_filter.map(pattern => path.contains(pattern)).unwrap_or(true)
 }
 
 ///|
@@ -113,29 +128,12 @@ async fn collect_moonbit_files(
   project_config : ProjectConfig,
   output : Array[String],
 ) -> Unit {
-  let names = @fs.readdir(dir, include_hidden=true, sort=true)
-  for name in names {
-    let full = path_join(dir, name)
-    let kind = @fs.kind(full)
-    if kind is Directory {
-      if !should_skip_dir(name) && !is_nested_module(full) {
-        collect_moonbit_files(root, full, file_filter, project_config, output)
-      }
-      continue
-    }
-    if !(kind is Regular) || !name.has_suffix(".mbt") || is_test_source(name) {
-      continue
-    }
-    let relative = relative_path(root, full)
-    if !project_config.path_enabled(relative) {
-      continue
-    }
-    match file_filter {
-      Some(filter) if !relative.contains(filter) => continue
-      _ => ()
-    }
-    output.push(relative)
-  }
+  collect_module_files(
+    root,
+    dir,
+    path => mutation_source_enabled(path, file_filter, project_config),
+    output,
+  )
 }
 
 ///|
@@ -184,14 +182,7 @@ async fn discover_mutations(
       }
       let mut added = false
       for relative, _ in sources {
-        let name = @path.Path(relative).basename().to_owned()
-        let filter_matches = match file_filter {
-          Some(filter) => relative.contains(filter)
-          None => true
-        }
-        if !is_test_source(name) &&
-          project_config.path_enabled(relative) &&
-          filter_matches &&
+        if mutation_source_enabled(relative, file_filter, project_config) &&
           !discovered.contains(relative) {
           files.push(relative)
           discovered[relative] = true
@@ -590,8 +581,7 @@ async fn copy_tree(
   current : String,
   destination : String,
 ) -> Unit {
-  let names = @fs.readdir(current, include_hidden=true, sort=true)
-  for name in names {
+  for name in module_entries(current) {
     let source = path_join(current, name)
     let kind = @fs.kind(source, follow_symlink=false)
     if kind is Directory {

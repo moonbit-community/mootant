@@ -88,6 +88,13 @@ async fn read_diff_source_interposed(
 ) -> Bytes? {
   match inspect_diff_source(root, path, directory_entries~) {
     Some(current) => {
+      let name = @path.Path(path).basename().to_owned()
+      if generated_name(name, ".mbt") {
+        let dir = @path.Path(current).dirname().to_string()
+        if unchanged_output(current, generated_sources(dir).get(name)) {
+          return None
+        }
+      }
       before_read()
       Some(@fs.read_file(current).binary()) catch {
         error => fail("diff source \{path}: cannot read source: \{error}")

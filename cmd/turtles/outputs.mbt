@@ -104,3 +104,31 @@ async fn sync_outputs(
   replace_output(path_join(dir, output_index), index.stringify(indent=2) + "\n")
   listed
 }
+
+///|
+/// Custom output directories can sit anywhere in the module. Scope exclusion
+/// to unchanged generated sources, never a whole user-selected subtree.
+async fn generated_sources(dir : String) -> Map[String, String] {
+  let folder = @path.Path(dir).basename()
+  if folder == "properties" || folder == "regressions" {
+    recorded_outputs(dir, ".mbt") catch {
+      _ => Map([])
+    }
+  } else {
+    Map([])
+  }
+}
+
+///|
+async fn module_entries(dir : String) -> Array[String] {
+  let names = @fs.readdir(dir, include_hidden=true, sort=true)
+  guard names.contains(output_index) else { return names }
+  let generated = generated_sources(dir)
+  let entries = []
+  for name in names {
+    if !unchanged_output(path_join(dir, name), generated.get(name)) {
+      entries.push(name)
+    }
+  }
+  entries
+}

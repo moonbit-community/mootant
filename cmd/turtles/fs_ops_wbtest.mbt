@@ -632,3 +632,49 @@ async test "snapshot fallback preserves component-wise depth-first discovery ord
     }
   })
 }
+
+///|
+async test "module-local outputs stay out of discovery, fingerprints, snapshots and workers" {
+  let temp = @fs.tmpdir(prefix="turtles-output-scope")
+  defer @fs.rmdir(temp, recursive=true)
+  let root = path_join(temp, "module")
+  make_module_tree(root)
+  write_file(
+    path_join(root, "lib.mbt"),
+    "pub fn inc(x : Int) -> Int { x + 1 }\n",
+  )
+  let out = path_join(root, "reports")
+  let before = fingerprint_files(root)
+  let body = "// turtles: generated property suggestion\ntest { assert_true(1 == 1) }\n"
+  for folder in ["properties", "regressions"] {
+    let names = sync_outputs(
+      out,
+      folder,
+      ".mbt",
+      [report_test_result(Survived)],
+      _ => Some(body),
+    )
+    let generated = "reports/" + names[0]
+    assert_true(fingerprints_match(before, fingerprint_files(root)))
+    assert_eq(
+      discover_mutations(root, None, default_project_config(), [], []).length(),
+      1,
+    )
+    assert_true(read_diff_source(root, generated) is None)
+    let workspace = path_join(temp, folder)
+    @fs.mkdir(workspace)
+    copy_tree(root, root, workspace)
+    assert_false(@fs.exists(path_join(workspace, generated)))
+    // An edit or an unrelated file in the same directory remains an input.
+    write_file(path_join(root, generated), "fn edited() -> Bool { true }\n")
+    let manual = path_join(out, folder + "/manual.mbt")
+    write_file(manual, "fn manual() -> Bool { false }\n")
+    assert_true(fingerprint_files(root).contains(generated))
+    assert_eq(
+      discover_mutations(root, None, default_project_config(), [], []).length(),
+      3,
+    )
+    @fs.remove(path_join(root, generated))
+    @fs.remove(manual)
+  }
+}

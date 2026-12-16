@@ -157,31 +157,6 @@ impl @syntax.IterVisitor for AmplifyVisitor with fn visit_Expr_Apply(
 }
 
 ///|
-/// Every `.mbt` file under `dir` — test files included, since the
-/// properties live there. Mirrors `collect_moonbit_files` minus the
-/// test-source exclusion.
-async fn collect_all_moonbit_files(
-  root : String,
-  dir : String,
-  output : Array[String],
-) -> Unit {
-  for name in @fs.readdir(dir, include_hidden=true, sort=true) {
-    let full = path_join(dir, name)
-    let kind = @fs.kind(full) catch { _ => continue }
-    if kind is Directory {
-      if !should_skip_dir(name) && !is_nested_module(full) {
-        collect_all_moonbit_files(root, full, output)
-      }
-      continue
-    }
-    if !(kind is Regular) || !name.has_suffix(".mbt") {
-      continue
-    }
-    output.push(relative_path(root, full))
-  }
-}
-
-///|
 /// Owning package dir of a file under the index — the deepest manifest
 /// dir containing it (also covers test files, which carry no fns).
 fn pkg_dir_of_file(index : ModuleIndex, file : String) -> String {
@@ -349,7 +324,13 @@ async fn rewrite_amplified_workspace(
   factor : Int32,
 ) -> Unit {
   let files : Array[String] = []
-  collect_all_moonbit_files(workspace, workspace, files)
+  collect_module_files(
+    workspace,
+    workspace,
+    path => path.has_suffix(".mbt"),
+    files,
+    best_effort=true,
+  )
   for file in files {
     let abs = path_join(workspace, file)
     let text = @fs.read_file(abs).text()

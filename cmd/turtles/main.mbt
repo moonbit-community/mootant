@@ -36,7 +36,12 @@ async fn capture_moon_version() -> String? {
 /// any of these diverge from the recorded run.
 async fn fingerprint_files(root : String) -> Map[String, String] {
   let files : Array[String] = []
-  collect_fingerprint_files(root, root, files)
+  collect_module_files(
+    root,
+    root,
+    path => is_fingerprint_file(@path.Path(path).basename().to_owned()),
+    files,
+  )
   let fingerprints : Map[String, String] = Map([])
   for relative in files {
     let bytes = @fs.read_file(path_join(root, relative)).binary() catch {
