@@ -178,27 +178,27 @@ async test "direct runner matches --no-schemata on multi-package module with --a
       [],
     )
     inspect(mutations.length(), content="2")
-    let (_, _, _, direct_results, _, _, _) = run_mutations(
+    let { results: direct_results, .. } = run_mutations(
       mod_dir,
       mutations,
-      120000,
-      None,
-      2,
-      true,
       Array::make(mutations.length(), None),
-      target=Some("native"),
-      schemata=true,
+      fixture_options(
+        jobs=2,
+        affected=true,
+        target=Some("native"),
+        schemata=true,
+      ),
     )
-    let (_, _, _, plain_results, _, _, _) = run_mutations(
+    let { results: plain_results, .. } = run_mutations(
       mod_dir,
       mutations,
-      120000,
-      None,
-      2,
-      true,
       Array::make(mutations.length(), None),
-      target=Some("native"),
-      schemata=false,
+      fixture_options(
+        jobs=2,
+        affected=true,
+        target=Some("native"),
+        schemata=false,
+      ),
     )
     assert_eq(direct_results.length(), plain_results.length())
     for i in 0..<direct_results.length() {

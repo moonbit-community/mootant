@@ -275,25 +275,17 @@ async test "schemata matches per-mutant classification for nested and invalid ed
       [],
       [],
     )
-    let (_, _, _, sch_results, _, _, _) = run_mutations(
+    let { results: sch_results, .. } = run_mutations(
       mod_dir,
       mutations,
-      120000,
-      None,
-      2,
-      false,
       Array::make(mutations.length(), None),
-      schemata=true,
+      fixture_options(jobs=2, affected=false, schemata=true),
     )
-    let (_, _, _, plain_results, _, _, _) = run_mutations(
+    let { results: plain_results, .. } = run_mutations(
       mod_dir,
       mutations,
-      120000,
-      None,
-      2,
-      false,
       Array::make(mutations.length(), None),
-      schemata=false,
+      fixture_options(jobs=2, affected=false, schemata=false),
     )
     assert_eq(sch_results.length(), plain_results.length())
     let mut saw_unviable = false

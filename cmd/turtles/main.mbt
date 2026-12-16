@@ -97,16 +97,7 @@ async fn print_mutation_list_interposed(
   } else {
     let temp = @fs.tmpdir(prefix="turtles-list")
     defer @async.protect_from_cancel(() => force_rmdir(temp) catch { _ => () })
-    let reference = path_join(temp, "reference")
-    @fs.mkdir(reference, recursive=true)
-    copy_tree(root, root, reference)
-    match diff_snapshots {
-      Some(snapshots) => {
-        verify_diff_snapshots(reference, snapshots)
-        verify_diff_snapshots(root, snapshots)
-      }
-      None => ()
-    }
+    let reference = copy_reference(temp, root, diff_snapshots)
     match target {
       Some(_) => {
         let plan = load_moon_plan(reference, target~)
@@ -268,31 +259,34 @@ async fn execute_with_config(config : Config) -> Int32 {
     }
     Array::make(mutations.length(), None)
   }
-  let (
-    baseline_duration_ms,
-    baseline_check_ms,
-    baseline_test_ms,
-    results,
-    inactive,
-    scope,
-    properties,
-  ) = run_mutations(
+  let options : RunOptions = {
+    timeout_ms: config.timeout_ms,
+    timeout_multiplier: config.timeout_multiplier,
+    jobs: config.jobs,
+    affected: config.affected,
+    target: config.target,
+    schemata: config.schemata,
+    property_dir: if config.emit_properties {
+      Some(output_dir)
+    } else {
+      None
+    },
+    pbt_witness: config.pbt_witness,
+    pbt_amplify: config.pbt_amplify,
+  }
+  let run = run_mutations(
     root,
     mutations,
-    config.timeout_ms,
-    config.timeout_multiplier,
-    config.jobs,
-    config.affected,
     reuse,
-    target=config.target,
-    emit_properties=config.emit_properties,
-    pbt_witness=config.pbt_witness,
-    pbt_amplify=config.pbt_amplify,
-    output_dir~,
-    schemata=config.schemata,
+    options,
     diff_snapshots=snapshots,
-    expected_files=if diff_metadata is Some(_) { Some(files) } else { None },
+    expected_files=if snapshots is Some(_) || config.iterate {
+      Some(files)
+    } else {
+      None
+    },
   )
+  let results = run.results
   let regressions = if config.emit_regressions {
     write_regression_templates(output_dir, results)
   } else {
@@ -304,17 +298,11 @@ async fn execute_with_config(config : Config) -> Int32 {
   let report = build_report(
     root,
     moon_version,
-    baseline_duration_ms,
-    baseline_check_ms,
-    baseline_test_ms,
-    scope,
-    results,
+    run,
     skipped,
     files,
     regressions~,
     target=config.target,
-    inactive~,
-    properties~,
     run_id~,
     discovered=Some(discovered_mutations.length()),
     diff_excluded~,
@@ -328,7 +316,7 @@ async fn execute_with_config(config : Config) -> Int32 {
   if config.emit_regressions {
     println("  regressions: \{regressions.length()} template(s)")
   }
-  match properties {
+  match run.properties {
     Some(list) => println("  properties: \{list.length()} suggestion(s)")
     None => ()
   }

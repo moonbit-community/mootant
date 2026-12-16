@@ -131,15 +131,18 @@ async test "write_json_report emits schema-4 JSON" {
     let report = build_report(
       "module/root",
       Some("moon 0.1.x"),
-      1234L,
-      100L,
-      900L,
-      "module",
-      results,
+      {
+        baseline_duration_ms: 1234L,
+        baseline_check_ms: 100L,
+        baseline_test_ms: 900L,
+        results,
+        scope: "module",
+        inactive: [mk_mutation("idle.mbt", 0, 1, "+", "-")],
+        properties: None,
+      },
       [],
       { "m.mbt": "hash" },
       target=Some("native"),
-      inactive=[mk_mutation("idle.mbt", 0, 1, "+", "-")],
     )
     let lines = summary_lines(report, Some(50.0))
     assert_true(lines.contains("  score:     50%"))
@@ -218,14 +221,17 @@ test "inactive_files are deduplicated and sorted" {
   let report = build_report(
     "m",
     None,
-    0L,
-    0L,
-    0L,
-    "module",
-    [],
+    {
+      baseline_duration_ms: 0L,
+      baseline_check_ms: 0L,
+      baseline_test_ms: 0L,
+      results: [],
+      scope: "module",
+      inactive,
+      properties: None,
+    },
     [],
     Map([]),
-    inactive~,
   )
   json_inspect(report.inactive_files, content=["a.mbt", "z.mbt"])
   inspect(report.inactive_mutants, content="3")
@@ -247,11 +253,15 @@ async test "write_output_dir scopes the self-ignore and diffs timeouts" {
     let report = build_report(
       root,
       None,
-      0L,
-      0L,
-      0L,
-      "module",
-      results,
+      {
+        baseline_duration_ms: 0L,
+        baseline_check_ms: 0L,
+        baseline_test_ms: 0L,
+        results,
+        scope: "module",
+        inactive: [],
+        properties: None,
+      },
       [],
       Map([]),
     )
@@ -293,17 +303,20 @@ test "schema-4 diff selection counts include target-inactive and excluded mutant
   let report = build_report(
     "root",
     Some("moon"),
-    10L,
-    4L,
-    6L,
-    "module",
-    results,
+    {
+      baseline_duration_ms: 10L,
+      baseline_check_ms: 4L,
+      baseline_test_ms: 6L,
+      results,
+      scope: "module",
+      inactive: [mk_mutation("inactive.mbt", 0, 1, "+", "-")],
+      properties: None,
+    },
     [],
     {},
     run_id="invocation-1",
     discovered=Some(8),
     diff_excluded=5,
-    inactive=[mk_mutation("inactive.mbt", 0, 1, "+", "-")],
     diff_metadata=Some({
       fingerprint_algorithm: "fnv1a64-v1",
       fingerprint: "0123456789abcdef",

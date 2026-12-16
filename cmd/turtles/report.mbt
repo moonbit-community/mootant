@@ -53,23 +53,26 @@ fn unique_sorted_paths(mutants : Array[Mutation]) -> Array[String] {
 fn build_report(
   root : String,
   moon_version : String?,
-  baseline_duration_ms : Int64,
-  baseline_check_ms : Int64,
-  baseline_test_ms : Int64,
-  test_scope : String,
-  results : Array[MutationResult],
+  run : RunResult,
   skipped : Array[SkippedFile],
   files : Map[String, String],
   regressions~ : Array[String] = [],
   target~ : String? = None,
-  inactive~ : Array[Mutation] = [],
-  properties~ : Array[String]? = None,
   run_id~ : String = "test-run",
   discovered~ : Int32? = None,
   diff_excluded~ : Int32 = 0,
   diff_metadata~ : JsonDiffSelection? = None,
   mutation_engine~ : String = "per-mutant",
 ) -> JsonReport {
+  let {
+    baseline_duration_ms,
+    baseline_check_ms,
+    baseline_test_ms,
+    results,
+    inactive,
+    properties,
+    scope: test_scope,
+  } = run
   {
     schema: 4,
     execution: "completed",

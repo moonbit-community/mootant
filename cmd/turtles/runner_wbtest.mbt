@@ -293,27 +293,21 @@ async test "mutant ordering does not change classifications" {
       [],
     )
     inspect(mutations.length(), content="2")
-    let (_, _, _, forward, _, _, _) = run_mutations(
+    let { results: forward, .. } = run_mutations(
       module_dir,
       mutations,
-      120000,
-      None,
-      2,
-      false,
       Array::make(mutations.length(), None),
+      fixture_options(jobs=2, affected=false),
     )
     let reversed : Array[Mutation] = []
     for i = mutations.length() - 1; i >= 0; i = i - 1 {
       reversed.push(mutations[i])
     }
-    let (_, _, _, backward, _, _, _) = run_mutations(
+    let { results: backward, .. } = run_mutations(
       module_dir,
       reversed,
-      120000,
-      None,
-      1,
-      false,
       Array::make(reversed.length(), None),
+      fixture_options(jobs=1, affected=false),
     )
     let mut mismatched = false
     for result in forward {
@@ -354,15 +348,11 @@ async test "native target selects native-only tests for classification" {
       [],
       [],
     )
-    let (_, _, _, results, _, _, _) = run_mutations(
+    let { results, .. } = run_mutations(
       module_dir,
       mutations,
-      120000,
-      None,
-      1,
-      false,
       Array::make(mutations.length(), None),
-      target=Some("native"),
+      fixture_options(jobs=1, affected=false, target=Some("native")),
     )
     assert_true(
       results.any(result => {
@@ -388,14 +378,11 @@ async test "reported durations never exceed the wall clock" {
       [],
     )
     let started = @async.now()
-    let (baseline_duration_ms, _, _, results, _, _, _) = run_mutations(
+    let { baseline_duration_ms, results, .. } = run_mutations(
       module_dir,
       mutations,
-      120000,
-      None,
-      1,
-      false,
       Array::make(mutations.length(), None),
+      fixture_options(jobs=1, affected=false),
     )
     let elapsed = @async.now() - started
     assert_true(baseline_duration_ms <= elapsed)
@@ -610,15 +597,11 @@ async test "target-inactive mutants are partitioned out of classification" {
       [],
     )
     inspect(mutations.length(), content="2")
-    let (_, _, _, results, inactive, _, _) = run_mutations(
+    let { results, inactive, .. } = run_mutations(
       module_dir,
       mutations,
-      120000,
-      None,
-      1,
-      false,
       Array::make(mutations.length(), None),
-      target=Some("native"),
+      fixture_options(jobs=1, affected=false, target=Some("native")),
     )
     // The native-active `+` mutant was classified; the js-only `<` was not.
     inspect(results.length(), content="1")
@@ -646,15 +629,11 @@ async test "affected plan retains the selected target" {
       [],
       [],
     )
-    let (_, _, _, results, _, scope, _) = run_mutations(
+    let { results, scope, .. } = run_mutations(
       module_dir,
       mutations,
-      120000,
-      None,
-      1,
-      true,
       Array::make(mutations.length(), None),
-      target=Some("native"),
+      fixture_options(jobs=1, affected=true, target=Some("native")),
     )
     inspect(scope, content="affected")
     inspect(results.length(), content="2")
@@ -735,4 +714,24 @@ async test "a mixed batch fills only pending slots in original order and refuses
     "SURVIVED", "KILLED", "SURVIVED", "UNVIABLE",
   ])
   assert_eq(batch.completed, 4)
+}
+
+///|
+fn fixture_options(
+  jobs~ : Int32,
+  affected~ : Bool,
+  target~ : String? = None,
+  schemata~ : Bool = true,
+) -> RunOptions {
+  {
+    jobs,
+    affected,
+    target,
+    schemata,
+    timeout_ms: 120000,
+    timeout_multiplier: None,
+    property_dir: None,
+    pbt_witness: false,
+    pbt_amplify: None,
+  }
 }
