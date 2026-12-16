@@ -1,4 +1,5 @@
 import {
+  "f4ah6o/turtles/internal/source",
   "moonbitlang/core/buffer",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
@@ -13,7 +14,6 @@ import {
   "moonbitlang/lexer",
   "moonbitlang/lexer/basic",
   "moonbitlang/lexer/tokens",
-  "moonbitlang/parser",
   "moonbitlang/moon_config",
   "moonbitlang/parser/attribute",
   "moonbitlang/parser/syntax",
@@ -22,6 +22,7 @@ import {
 
 import {
   "moonbitlang/core/quickcheck",
+  "moonbitlang/parser",
 } for "wbtest"
 
 supported_targets = "+native"

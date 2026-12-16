@@ -100,11 +100,11 @@ impl @syntax.IterVisitor for AmplifyVisitor with fn visit_Expr_Apply(
       match argument_label(arg) {
         Some("count") | Some("max_success") =>
           if count_at is None {
-            count_at = Some(loc_bytes(self.boundaries, arg.value.loc()))
+            count_at = Some(@source.loc_bytes(self.boundaries, arg.value.loc()))
           }
         Some("seed") =>
           if seed_at is None {
-            seed_at = Some(loc_bytes(self.boundaries, arg.value.loc()))
+            seed_at = Some(@source.loc_bytes(self.boundaries, arg.value.loc()))
           }
         _ => ()
       }
@@ -133,7 +133,7 @@ impl @syntax.IterVisitor for AmplifyVisitor with fn visit_Expr_Apply(
       // the arg list (common in multiline calls) already supplies the
       // separator — splicing a second one would produce `,,` and break
       // `moon check`, silently sparing the mutant.
-      let (_, apply_end) = loc_bytes(self.boundaries, loc)
+      let (_, apply_end) = @source.loc_bytes(self.boundaries, loc)
       let extra_args = inserts.join(", ")
       let bytes = self.bytes
       let mut prev = apply_end - 2
@@ -173,12 +173,9 @@ fn amplify_rewrite_file(
   index : ModuleIndex,
   factor : Int32,
 ) -> String? {
-  let (impls, reports) = @parser.parse_string(source, name=file)
-  if reports.length() != 0 {
-    return None
+  let { impls, bytes, boundaries, } = @source.parse(file, source) catch {
+    _ => return None
   }
-  let bytes = @utf8.encode(source)
-  let boundaries = source_byte_boundaries(bytes)
   let dir = pkg_dir_of_file(index, file)
   let pkg_imports = match index.pkgs.get(dir) {
     Some(pkg) =>

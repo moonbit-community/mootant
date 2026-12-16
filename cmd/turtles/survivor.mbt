@@ -202,18 +202,6 @@ fn is_arbitrable_type(ty : @syntax.Type) -> Bool {
 }
 
 ///|
-/// Byte span of an AST location in `boundaries` terms.
-fn loc_bytes(
-  boundaries : Array[Int32],
-  loc : @basic.Location,
-) -> (Int32, Int32) {
-  (
-    source_byte_offset(boundaries, loc.start.cnum),
-    source_byte_offset(boundaries, loc.end.cnum),
-  )
-}
-
-///|
 /// Body-walk visitor collecting what the effects check needs: every
 /// locally bound name, every bare identifier reference, every `pkg.name`
 /// qualifier, and flags for the constructs that make a function
@@ -967,7 +955,7 @@ fn fn_info_of(
           @syntax.Parameter::Positional(binder~, ty~) =>
             match ty {
               Some(ty) => {
-                let (ty_start, ty_end) = loc_bytes(boundaries, ty.loc())
+                let (ty_start, ty_end) = @source.loc_bytes(boundaries, ty.loc())
                 params.push({
                   label: None,
                   name: binder.name,
@@ -980,7 +968,7 @@ fn fn_info_of(
           @syntax.Parameter::DiscardPositional(ty~, ..) =>
             match ty {
               Some(ty) => {
-                let (ty_start, ty_end) = loc_bytes(boundaries, ty.loc())
+                let (ty_start, ty_end) = @source.loc_bytes(boundaries, ty.loc())
                 params.push({
                   label: None,
                   name: "_",
@@ -993,7 +981,7 @@ fn fn_info_of(
           @syntax.Parameter::Labelled(binder~, ty~) =>
             match ty {
               Some(ty) => {
-                let (ty_start, ty_end) = loc_bytes(boundaries, ty.loc())
+                let (ty_start, ty_end) = @source.loc_bytes(boundaries, ty.loc())
                 params.push({
                   label: Some(binder.name),
                   name: binder.name,
@@ -1018,8 +1006,8 @@ fn fn_info_of(
       break
     }
   }
-  let (impl_start, impl_end) = loc_bytes(boundaries, loc)
-  let (name_start, name_end) = loc_bytes(boundaries, fun_decl.name.loc)
+  let (impl_start, impl_end) = @source.loc_bytes(boundaries, loc)
+  let (name_start, name_end) = @source.loc_bytes(boundaries, fun_decl.name.loc)
   {
     pkg,
     name: fun_decl.name.name,
@@ -1032,7 +1020,7 @@ fn fn_info_of(
     ret: fun_decl.return_type,
     ret_text: match fun_decl.return_type {
       Some(ty) => {
-        let (s, e) = loc_bytes(boundaries, ty.loc())
+        let (s, e) = @source.loc_bytes(boundaries, ty.loc())
         @utf8.decode_lossy(bytes[s:e])
       }
       None => ""
@@ -1103,14 +1091,11 @@ async fn index_pass1(
     let source = @fs.read_file(path_join(root, file)).text() catch {
       _ => continue
     }
-    let (impls, reports) = @parser.parse_string(source, name=file)
-    if reports.length() != 0 {
-      continue
+    let { impls, bytes, boundaries, } = @source.parse(file, source) catch {
+      _ => continue
     }
     let dir = pkg_dir_of(pkg_dirs, file)
     let pkg = pkg_of(dir)
-    let bytes = @utf8.encode(source)
-    let boundaries = source_byte_boundaries(bytes)
     for impl_ in impls {
       match impl_ {
         @syntax.Impl::TopFuncDef(fun_decl~, decl_body~, ..) => {

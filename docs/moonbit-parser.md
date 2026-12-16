@@ -2,7 +2,7 @@
 
 ## Status
 
-`turtles` is now implemented entirely in MoonBit, and production candidate discovery uses the pinned `moonbitlang/parser@0.4.0` AST. AST diagnostics are surfaced as errors; discovery never silently falls back to lexical scanning.
+`turtles` is now implemented entirely in MoonBit, and production candidate discovery uses the pinned `moonbitlang/parser@0.4.9` AST. AST diagnostics are surfaced as errors; discovery never silently falls back to lexical scanning.
 
 The official `moonbitlang/parser` module exposes:
 
@@ -18,24 +18,17 @@ This is enough structure for the syntax-aware mutation discovery implemented in 
 
 The parser repository explicitly describes the module as highly experimental and unstable. That remains the main integration risk even though turtles and the parser now share the same implementation language.
 
-The parser dependency is pinned, and its unstable API is isolated in `cmd/turtles/scanner.mbt`; the runner continues to consume turtles-owned `Mutation` values.
+The parser dependency is pinned. `internal/source` owns parsing and position conversion for discovery, schemata, survivor indexing, and property amplification. Those visitors inspect the AST for different purposes. The runner consumes turtles-owned `Mutation` values.
 
 ## MoonBit boundary
 
-`cmd/turtles/scanner.mbt` owns all direct `moonbitlang/parser` usage and exposes turtles-owned mutation values:
+`internal/source.parse(path, text)` returns the syntax tree, UTF-8 bytes and
+scalar boundaries for the same source revision. Consumers reparse edited
+source. Discovery surfaces diagnostics, schemata falls back to standalone
+edits, and optional analysis skips unsupported input.
 
-```moonbit
-struct Mutation {
-  path : String
-  start : Int
-  end : Int
-  line : Int
-  column : Int
-  group : OperatorGroup
-  original : String
-  replacement : String
-}
-```
+The mutation scanner returns byte-addressed edits and records declaration
+visibility. `cmd/turtles/types.mbt` defines the current edit fields.
 
 The rest of turtles should continue to own:
 
@@ -62,4 +55,4 @@ The default `parse_string` lexer mode reports `Position.cnum` and `Position.bol`
 
 ## Decision
 
-Do not grow the old lexical scanner with structural MoonBit grammar rules. Direct parser integration is now the default architecture: a pinned parser dependency behind the scanner’s small internal MoonBit boundary.
+Do not grow the old lexical scanner with structural MoonBit grammar rules. Direct parser integration is now the default architecture: a pinned parser dependency behind the shared source parser and task-specific visitors.

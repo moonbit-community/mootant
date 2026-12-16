@@ -305,17 +305,6 @@ fn SchemataCollectVisitor::take_matching(
 }
 
 ///|
-fn SchemataCollectVisitor::loc_byte_span(
-  self : SchemataCollectVisitor,
-  loc : @basic.Location,
-) -> (Int32, Int32) {
-  (
-    source_byte_offset(self.boundaries, loc.start.cnum),
-    source_byte_offset(self.boundaries, loc.end.cnum),
-  )
-}
-
-///|
 impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Impl_TopLetDef(
   self,
   binder~,
@@ -353,7 +342,7 @@ fn SchemataCollectVisitor::collect_body(
   decl_body : @syntax.DeclBody,
 ) -> Unit {
   guard decl_body is @syntax.DeclBody::DeclBody(expr~) else { return }
-  let (start, end) = self.loc_byte_span(expr.loc())
+  let (start, end) = @source.loc_bytes(self.boundaries, expr.loc())
   let muts = self.take_matching(start, end, m => m.group == Body)
   if muts.is_empty() {
     return
@@ -431,7 +420,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_If(
   ifnot~,
   loc~,
 ) {
-  let (cond_start, cond_end) = self.loc_byte_span(cond.loc())
+  let (cond_start, cond_end) = @source.loc_bytes(self.boundaries, cond.loc())
   let muts = self.take_matching(cond_start, cond_end, m => m.group == Condition)
   if !muts.is_empty() {
     if self.inside_const || expr_contains_is(cond) {
@@ -467,7 +456,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Infix(
   let inside_infix = self.inside_infix
   match op.name {
     @syntax.LongIdent::Ident(name~) => {
-      let (op_start, op_end) = self.loc_byte_span(op.loc)
+      let (op_start, op_end) = @source.loc_bytes(self.boundaries, op.loc)
       let muts = self.take_matching(op_start, op_end, m => {
         m.group != Body && m.group != Condition
       })
@@ -482,7 +471,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Infix(
             self.fallback_ids[entry.mutant_id] = true
           }
         } else {
-          let (start, end) = self.loc_byte_span(loc)
+          let (start, end) = @source.loc_bytes(self.boundaries, loc)
           self.nodes.push({ kind: ExprNode, start, end, muts, })
         }
       }
@@ -509,11 +498,8 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Unary(
 ) {
   match op.name {
     @syntax.LongIdent::Ident(name~) => {
-      let op_start = source_byte_offset(self.boundaries, op.loc.start.cnum)
-      let op_end = source_byte_offset(
-        self.boundaries,
-        op.loc.start.cnum + name.char_length(),
-      )
+      let op_start = self.boundaries[op.loc.start.cnum]
+      let op_end = self.boundaries[@source.unary_end(op.loc, name)]
       let muts = self.take_matching(op_start, op_end, m => m.group == Arithmetic)
       if !muts.is_empty() {
         if self.inside_const {
@@ -521,7 +507,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Unary(
             self.fallback_ids[entry.mutant_id] = true
           }
         } else {
-          let (start, end) = self.loc_byte_span(loc)
+          let (start, end) = @source.loc_bytes(self.boundaries, loc)
           self.nodes.push({ kind: ExprNode, start, end, muts, })
         }
       }
@@ -544,7 +530,7 @@ impl @syntax.IterVisitor for SchemataCollectVisitor with fn visit_Expr_Constant(
 ) {
   match c {
     @syntax.Constant::Bool(_) => {
-      let (start, end) = self.loc_byte_span(loc)
+      let (start, end) = @source.loc_bytes(self.boundaries, loc)
       let muts = self.take_matching(start, end, m => m.group == Literal)
       if !muts.is_empty() {
         if self.inside_const {
@@ -696,20 +682,19 @@ fn rewrite_file_schemata(
       line_to_id: Map([]),
     }
   }
-  let (impls, reports) = @parser.parse_string(source, name=path)
-  if !reports.is_empty() {
-    for entry in entries {
-      fallback_ids[entry.mutant_id] = true
-    }
-    return {
-      rewritten: source,
-      included_ids: Map([]),
-      fallback_ids,
-      line_to_id: Map([]),
+  let { impls, bytes, boundaries, } = @source.parse(path, source) catch {
+    _ => {
+      for entry in entries {
+        fallback_ids[entry.mutant_id] = true
+      }
+      return {
+        rewritten: source,
+        included_ids: Map([]),
+        fallback_ids,
+        line_to_id: Map([]),
+      }
     }
   }
-  let bytes = @utf8.encode(source)
-  let boundaries = source_byte_boundaries(bytes)
   let by_span : Map[String, Array[SchemataEntry]] = Map([])
   for entry in entries {
     let key = span_key(entry.mutation.start, entry.mutation.end)

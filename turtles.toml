@@ -11,4 +11,4 @@
 # fixtures/basic — never "." — so self-mutation can never recurse. It runs
 # the whole fixture sweep twice, so give the outer run room when wiring it
 # into a per-mutant gate: use --timeout 300 or higher.
-include = ["cmd/turtles/"]
+include = ["cmd/turtles/", "internal/source/"]

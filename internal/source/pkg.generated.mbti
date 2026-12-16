@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/turtles/internal/source"
+
+import {
+  "moonbitlang/lexer/basic",
+  "moonbitlang/parser/syntax",
+}
+
+// Values
+pub fn loc_bytes(Array[Int32], @basic.Location) -> (Int32, Int32)
+
+pub fn parse(String, String) -> Parsed raise
+
+pub fn source_byte_boundaries(Bytes) -> Array[Int32]
+
+pub fn source_byte_offset(Array[Int32], Int32) -> Int32
+
+pub fn unary_end(@basic.Location, String) -> Int32
+
+// Errors
+
+// Types and methods
+pub struct Parsed {
+  bytes : Bytes
+  boundaries : Array[Int32]
+  impls : Array[@syntax.Impl]
+}
+
+// Type aliases
+
+// Traits

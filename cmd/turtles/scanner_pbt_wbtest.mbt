@@ -9,7 +9,7 @@ fn pbt_boundary_index(raw : Int32, length : Int32) -> Int32 {
 test "prop source_byte_boundaries is strictly increasing and bounded" {
   @quickcheck.check((source : String) => {
     let bytes = @utf8.encode(source)
-    let boundaries = source_byte_boundaries(bytes)
+    let boundaries = @source.source_byte_boundaries(bytes)
     let mut scalars = 0
     for _ in source {
       scalars = scalars + 1
@@ -35,12 +35,12 @@ test "prop source_byte_offset lands inside the byte range ordered by scalar inde
   @quickcheck.check((input : (String, Int32, Int32)) => {
     let (source, raw_i, raw_j) = input
     let bytes = @utf8.encode(source)
-    let boundaries = source_byte_boundaries(bytes)
+    let boundaries = @source.source_byte_boundaries(bytes)
     let i = pbt_boundary_index(raw_i, boundaries.length())
     let j = pbt_boundary_index(raw_j, boundaries.length())
     let (lo, hi) = if i <= j { (i, j) } else { (j, i) }
-    let start = source_byte_offset(boundaries, lo)
-    let end = source_byte_offset(boundaries, hi)
+    let start = @source.source_byte_offset(boundaries, lo)
+    let end = @source.source_byte_offset(boundaries, hi)
     start >= 0 && start <= end && end <= bytes.length()
   })
 }
@@ -55,7 +55,7 @@ fn pbt_range_mutation(
   replacement : String,
 ) -> (Bytes, Mutation) raise {
   let bytes = @utf8.encode(source)
-  let boundaries = source_byte_boundaries(bytes)
+  let boundaries = @source.source_byte_boundaries(bytes)
   let i = pbt_boundary_index(raw_lo, boundaries.length())
   let j = pbt_boundary_index(raw_hi, boundaries.length())
   let (lo, hi) = if i <= j { (i, j) } else { (j, i) }

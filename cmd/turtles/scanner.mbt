@@ -34,49 +34,6 @@ fn operator_specs() -> Array[OpSpec] {
 }
 
 ///|
-/// Parser locations use Unicode-scalar offsets in the default lexer mode.
-/// Mutation application, however, slices UTF-8 bytes. Build an explicit
-/// boundary table once so parser locations are never confused with bytes.
-fn utf8_width(byte : Byte) -> Int32 {
-  let value = byte.to_int()
-  if value < 0x80 {
-    1
-  } else if value < 0xE0 {
-    2
-  } else if value < 0xF0 {
-    3
-  } else {
-    4
-  }
-}
-
-///|
-fn source_byte_boundaries(bytes : Bytes) -> Array[Int32] {
-  let boundaries : Array[Int32] = [0]
-  let mut byte_index = 0
-  while byte_index < bytes.length() {
-    let width = utf8_width(bytes[byte_index])
-    if byte_index + width > bytes.length() {
-      panic()
-    }
-    byte_index = byte_index + width
-    boundaries.push(byte_index)
-  }
-  boundaries
-}
-
-///|
-fn source_byte_offset(
-  boundaries : Array[Int32],
-  scalar_offset : Int32,
-) -> Int32 {
-  if scalar_offset < 0 || scalar_offset >= boundaries.length() {
-    panic()
-  }
-  boundaries[scalar_offset]
-}
-
-///|
 fn same_mutation_identity(left : Mutation, right : Mutation) -> Bool {
   left.path == right.path &&
   left.start == right.start &&
@@ -152,8 +109,8 @@ fn AstCandidateVisitor::record(
   if !self.project_config.operator_enabled(spec.group) {
     return
   }
-  let start = source_byte_offset(self.boundaries, start_scalar)
-  let end = source_byte_offset(self.boundaries, end_scalar)
+  let start = @source.source_byte_offset(self.boundaries, start_scalar)
+  let end = @source.source_byte_offset(self.boundaries, end_scalar)
   if end < start || end > self.bytes.length() {
     panic()
   }
@@ -185,8 +142,8 @@ fn AstCandidateVisitor::record_range(
   if !self.project_config.operator_enabled(group) {
     return
   }
-  let start = source_byte_offset(self.boundaries, start_scalar)
-  let end = source_byte_offset(self.boundaries, end_scalar)
+  let start = @source.source_byte_offset(self.boundaries, start_scalar)
+  let end = @source.source_byte_offset(self.boundaries, end_scalar)
   if end < start || end > self.bytes.length() {
     panic()
   }
@@ -282,7 +239,7 @@ impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Expr_Unary(
       self.record_operator(
         name,
         op.loc.start.cnum,
-        op.loc.start.cnum + name.char_length(),
+        @source.unary_end(op.loc, name),
         op.loc.start.lnum,
         op.loc.start.column(),
       )
@@ -360,46 +317,6 @@ fn impl_visibility(impl_ : @syntax.Impl) -> MutantVisibility {
     TopTest(..) => Test
     TopExpr(..) | TopImport(..) => Private
   }
-}
-
-///|
-/// The byte span of a top-level block, for skip-marker region checks.
-fn impl_span(impl_ : @syntax.Impl) -> (Int32, Int32) {
-  let loc = match impl_ {
-    TopExpr(loc~, ..) => loc
-    TopTest(loc~, ..) => loc
-    TopTypeDef(decl) => decl.loc
-    TopFuncDef(loc~, ..) => loc
-    TopLetDef(loc~, ..) => loc
-    TopTrait(decl) => decl.loc
-    TopImpl(loc~, ..) => loc
-    TopView(loc~, ..) => loc
-    TopImplRelation(loc~, ..) => loc
-    TopUsing(loc~, ..) => loc
-    TopExtend(loc~, ..) => loc
-    TopImport(loc~, ..) => loc
-  }
-  (loc.start.cnum, loc.end.cnum)
-}
-
-///|
-/// The line a top-level block starts on, for `--list` skip reporting.
-fn impl_line(impl_ : @syntax.Impl) -> Int32 {
-  let loc = match impl_ {
-    TopExpr(loc~, ..) => loc
-    TopTest(loc~, ..) => loc
-    TopTypeDef(decl) => decl.loc
-    TopFuncDef(loc~, ..) => loc
-    TopLetDef(loc~, ..) => loc
-    TopTrait(decl) => decl.loc
-    TopImpl(loc~, ..) => loc
-    TopView(loc~, ..) => loc
-    TopImplRelation(loc~, ..) => loc
-    TopUsing(loc~, ..) => loc
-    TopExtend(loc~, ..) => loc
-    TopImport(loc~, ..) => loc
-  }
-  loc.start.lnum
 }
 
 ///|
@@ -500,13 +417,13 @@ fn skipped_impl_starts(
   let skipped : Map[Int32, Bool] = Map([])
   for impl_ in impls {
     if impl_has_skip_attr(impl_) {
-      skipped[impl_span(impl_).0] = true
+      skipped[impl_.loc().start.cnum] = true
     }
   }
   for position in skip_comment_positions(source) {
     for impl_ in impls {
-      if impl_span(impl_).1 > position {
-        skipped[impl_span(impl_).0] = true
+      if impl_.loc().end.cnum > position {
+        skipped[impl_.loc().start.cnum] = true
         break
       }
     }
@@ -608,10 +525,11 @@ fn AstCandidateVisitor::record_body(
 ///|
 impl @syntax.IterVisitor for AstCandidateVisitor with fn visit_Impl(self, impl_) {
   self.current_visibility = impl_visibility(impl_)
-  let start = impl_span(impl_).0
+  let start = impl_.loc().start.cnum
   if self.skipped_starts.contains(start) {
     match self.skipped_blocks {
-      Some(blocks) => blocks.push({ path: self.path, line: impl_line(impl_), })
+      Some(blocks) =>
+        blocks.push({ path: self.path, line: impl_.loc().start.lnum, })
       None => ()
     }
     return
@@ -698,22 +616,16 @@ fn scan_source(
   project_config : ProjectConfig,
   skipped_blocks? : Array[SkippedBlock],
 ) -> Array[Mutation] raise {
-  let bytes = @utf8.encode(source)
-  let (impls, reports) = @parser.parse_string(source, name=path)
-  if reports.length() != 0 {
-    fail(
-      "parser failed for \{path}: \{reports.length()} diagnostic(s); refusing lexical fallback",
-    )
-  }
+  let { bytes, boundaries, impls, } = @source.parse(path, source)
   let visitor = AstCandidateVisitor::{
     path,
     bytes,
-    boundaries: source_byte_boundaries(bytes),
+    boundaries,
     specs: operator_specs(),
     project_config,
-    skipped_starts: skipped_impl_starts(impls.to_array(), source),
+    skipped_starts: skipped_impl_starts(impls, source),
     skipped_blocks,
-    trait_methods: collect_trait_methods(impls.to_array()),
+    trait_methods: collect_trait_methods(impls),
     current_visibility: Private,
     mutations: [],
   }

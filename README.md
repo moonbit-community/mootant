@@ -280,11 +280,11 @@ On Windows, symlinks require privilege elevation and are dereference-copied inst
 The project currently uses:
 
 - `moonbitlang/async` for subprocess execution, cancellation, timing, the worker-pool task group, and async filesystem operations
-- `moonbitlang/parser@0.4.0` for syntax-aware mutation candidate discovery
+- `moonbitlang/parser@0.4.9` for syntax-aware mutation candidate discovery
 - `moonbitlang/x` for native path/system support
 - `moon check` and `moon test` for mutant classification
 
-Comments, strings, character literals, test files (`*_test.mbt`, `*_wbtest.mbt`), generated/build directories, and function arrows are excluded by syntax rather than lexical heuristics. Candidate discovery is driven by the pinned experimental parser AST; parser diagnostics abort discovery instead of triggering a lexical fallback. The unstable API is confined to `cmd/turtles/scanner.mbt`; see `docs/moonbit-parser.md`.
+Comments, strings, character literals, test files (`*_test.mbt`, `*_wbtest.mbt`), generated/build directories, and function arrows are excluded by syntax rather than lexical heuristics. Candidate discovery is driven by the pinned experimental parser AST; parser diagnostics abort discovery instead of triggering a lexical fallback. Discovery, schemata and survivor analysis share parsing and UTF-8 position conversion in `internal/source`; see `docs/moonbit-parser.md`.
 
 ## Development
 
