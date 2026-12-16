@@ -53,70 +53,6 @@ async fn fingerprint_files(root : String) -> Map[String, String] {
 }
 
 ///|
-/// Map prior-report verdicts onto the current mutant set for --iterate.
-/// Index-aligned with `mutations`: Some(result) skips classification.
-async fn iterate_reuse(
-  output_dir : String,
-  mutations : Array[Mutation],
-  files : Map[String, String],
-  moon_version : String?,
-  target : String?,
-  pbt_amplify : Int32?,
-  mutation_engine : String,
-) -> Array[MutationResult?] {
-  let reuse : Array[MutationResult?] = Array::make(mutations.length(), None)
-  let report_path = path_join(output_dir, "report.json")
-  match load_prior_report(report_path, mutation_engine~) {
-    Some(prior) =>
-      if !fingerprints_match(prior.files, files) {
-        println(
-          "Iterate: source/test/manifest fingerprints changed since \{report_path}; running fresh",
-        )
-      } else {
-        let mut matched = 0
-        for i = 0; i < mutations.length(); i = i + 1 {
-          match
-            prior_reusable_outcome(
-              prior,
-              mutations[i],
-              files,
-              moon_version,
-              target~,
-            ) {
-            Some((outcome, kills, amplified)) => {
-              reuse[i] = Some({
-                mutation: mutations[i],
-                outcome,
-                duration_ms: 0L,
-                reused: true,
-                packages: None,
-                kills,
-                witness: None,
-                witness_skipped: None,
-                // Amplification-derived kills are refused by the reuse
-                // guard; this marker cannot erase their provenance.
-                amplified: if pbt_amplify is Some(_) && amplified {
-                  Some(true)
-                } else {
-                  None
-                },
-              })
-              matched = matched + 1
-            }
-            None => ()
-          }
-        }
-        println(
-          "Iterate: reusing \{matched}/\{mutations.length()} verdicts from \{report_path}",
-        )
-      }
-    None =>
-      println("Iterate: no reusable report at \{report_path}; running fresh")
-  }
-  reuse
-}
-
-///|
 /// Print the mutants a run would classify. With an explicit --target,
 /// Moon's dry-run on a pristine temporary reference decides which files
 /// compile for the backend — inactive mutants are reported but never
@@ -324,7 +260,6 @@ async fn execute_with_config(config : Config) -> Int32 {
       files,
       moon_version,
       config.target,
-      config.pbt_amplify,
       mutation_engine,
     )
   } else {

@@ -29,8 +29,8 @@ fn mk_prior(
   kills : Array[Kill]?,
 ) -> PriorReport {
   let m = mk_mutation("a.mbt", 0, 1, "+", "-")
-  let mutants : Map[String, (Mutation, Outcome, Array[Kill]?, Bool)] = Map([])
-  mutants[mutation_identity(m)] = (m, outcome, kills, false)
+  let mutants : Map[String, (Outcome, Array[Kill]?, Bool)] = Map([])
+  mutants[mutation_identity(m)] = (outcome, kills, false)
   let files : Map[String, String] = Map([])
   files["a.mbt"] = file_hash
   {
@@ -42,6 +42,19 @@ fn mk_prior(
     files,
     mutants,
   }
+}
+
+///|
+fn reuse_for_test(
+  prior : PriorReport,
+  mutation : Mutation,
+  files : Map[String, String],
+  moon_version : String?,
+  target~ : String? = None,
+) -> MutationResult? {
+  prior
+  .validate(files, moon_version, target)
+  .bind(index => index.lookup(mutation))
 }
 
 ///|
@@ -57,30 +70,24 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
     Killed,
     None,
   )
-  match prior_reusable_outcome(prior, m, current, Some("moon x")) {
-    Some((Killed, None, _)) => ()
+  match reuse_for_test(prior, m, current, Some("moon x")) {
+    Some({ outcome: Killed, kills: None, reused: true, .. }) => ()
     _ => fail("expected reused KILLED")
   }
   assert_true(
-    prior_reusable_outcome(
-      prior,
-      m,
-      current,
-      Some("moon x"),
-      target=Some("native"),
-    )
+    reuse_for_test(prior, m, current, Some("moon x"), target=Some("native"))
     is None,
   )
   let native_prior = { ..prior, target: Some("native"), }
   assert_true(
-    prior_reusable_outcome(
+    reuse_for_test(
       native_prior,
       m,
       current,
       Some("moon x"),
       target=Some("native"),
     )
-    is Some((Killed, None, _)),
+    is Some({ outcome: Killed, kills: None, reused: true, .. }),
   )
   // Survived and Timeout never reuse.
   let prior_survived = mk_prior(
@@ -92,7 +99,7 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
     None,
   )
   assert_eq(
-    prior_reusable_outcome(prior_survived, m, current, Some("moon x")) is None,
+    reuse_for_test(prior_survived, m, current, Some("moon x")) is None,
     true,
   )
   let prior_timeout = mk_prior(
@@ -104,7 +111,7 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
     None,
   )
   assert_eq(
-    prior_reusable_outcome(prior_timeout, m, current, Some("moon x")) is None,
+    reuse_for_test(prior_timeout, m, current, Some("moon x")) is None,
     true,
   )
   // Older schemas never reuse after the schema-4 bump.
@@ -117,10 +124,7 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
       Killed,
       None,
     )
-    assert_eq(
-      prior_reusable_outcome(old, m, current, Some("moon x")) is None,
-      true,
-    )
+    assert_eq(reuse_for_test(old, m, current, Some("moon x")) is None, true)
   }
   // turtles or moon version drift disables reuse.
   let other_turtles = mk_prior(
@@ -132,7 +136,7 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
     None,
   )
   assert_eq(
-    prior_reusable_outcome(other_turtles, m, current, Some("moon x")) is None,
+    reuse_for_test(other_turtles, m, current, Some("moon x")) is None,
     true,
   )
   let other_moon = mk_prior(
@@ -144,7 +148,7 @@ test "iterate reuses only identity-matched KILLED/UNVIABLE under same toolchain"
     None,
   )
   assert_eq(
-    prior_reusable_outcome(other_moon, m, current, Some("moon x")) is None,
+    reuse_for_test(other_moon, m, current, Some("moon x")) is None,
     true,
   )
 }
@@ -162,10 +166,7 @@ test "iterate refuses reuse when file content changed" {
     Killed,
     None,
   )
-  assert_eq(
-    prior_reusable_outcome(prior, m, current, Some("moon x")) is None,
-    true,
-  )
+  assert_eq(reuse_for_test(prior, m, current, Some("moon x")) is None, true)
 }
 
 ///|
@@ -187,16 +188,14 @@ test "iterate refuses reuse when an unmutated fingerprint file changed" {
     "b_test.mbt": "hash-test-drifted",
     "moon.pkg": "hash-pkg",
   }
-  assert_true(
-    prior_reusable_outcome(prior, m, changed_test, Some("moon x")) is None,
-  )
+  assert_true(reuse_for_test(prior, m, changed_test, Some("moon x")) is None)
   let changed_manifest : Map[String, String] = {
     "a.mbt": "hash-a",
     "b_test.mbt": "hash-test",
     "moon.pkg": "hash-pkg-drifted",
   }
   assert_true(
-    prior_reusable_outcome(prior, m, changed_manifest, Some("moon x")) is None,
+    reuse_for_test(prior, m, changed_manifest, Some("moon x")) is None,
   )
   let added_file : Map[String, String] = {
     "a.mbt": "hash-a",
@@ -204,9 +203,7 @@ test "iterate refuses reuse when an unmutated fingerprint file changed" {
     "moon.pkg": "hash-pkg",
     "new.mbt": "hash-new",
   }
-  assert_true(
-    prior_reusable_outcome(prior, m, added_file, Some("moon x")) is None,
-  )
+  assert_true(reuse_for_test(prior, m, added_file, Some("moon x")) is None)
   // An identical fingerprint set still reuses.
   let unchanged : Map[String, String] = {
     "a.mbt": "hash-a",
@@ -214,8 +211,8 @@ test "iterate refuses reuse when an unmutated fingerprint file changed" {
     "moon.pkg": "hash-pkg",
   }
   assert_true(
-    prior_reusable_outcome(prior, m, unchanged, Some("moon x"))
-    is Some((Killed, None, _)),
+    reuse_for_test(prior, m, unchanged, Some("moon x"))
+    is Some({ outcome: Killed, kills: None, reused: true, .. }),
   )
 }
 
@@ -259,7 +256,7 @@ async test "iterate round-trips killed_by attribution from a prior report" {
       },
     ]).stringify()
     let mutant_json = "{\"path\":\"a.mbt\",\"offset\":0,\"end\":1,\"group\":\"arithmetic\",\"original\":\"+\",\"replacement\":\"-\",\"outcome\":\"KILLED\",\"line\":1,\"column\":1,\"killed_by\":\{kills_json}}"
-    let report = "{\"schema\":4,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":1,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":1,\"classified\":1,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{mutant_json}]}"
+    let report = "{\"schema\":4,\"files_version\":1,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":1,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":1,\"classified\":1,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{mutant_json}]}"
     @fs.write_file(path_join(temp, "report.json"), report)
     guard load_prior_report(path_join(temp, "report.json")) is Some(prior) else {
       fail("expected prior report to load")
@@ -267,8 +264,8 @@ async test "iterate round-trips killed_by attribution from a prior report" {
     let current : Map[String, String] = Map([])
     current["a.mbt"] = "hash-a"
     let m = mk_mutation("a.mbt", 0, 1, "+", "-")
-    match prior_reusable_outcome(prior, m, current, Some("moon x")) {
-      Some((Killed, Some(kills), _)) => {
+    match reuse_for_test(prior, m, current, Some("moon x")) {
+      Some({ outcome: Killed, kills: Some(kills), .. }) => {
         assert_eq(kills.length(), 1)
         inspect(kills[0].pkg, content="probe/p")
         inspect(kills[0].filename, content="lib_test.mbt")
@@ -280,14 +277,14 @@ async test "iterate round-trips killed_by attribution from a prior report" {
     }
     // A prior row without killed_by still degrades to "unavailable".
     let bare_json = "{\"path\":\"a.mbt\",\"offset\":0,\"end\":1,\"group\":\"arithmetic\",\"original\":\"+\",\"replacement\":\"-\",\"outcome\":\"KILLED\",\"line\":1,\"column\":1}"
-    let bare_report = "{\"schema\":4,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":1,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":1,\"classified\":1,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{bare_json}]}"
+    let bare_report = "{\"schema\":4,\"files_version\":1,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":1,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":1,\"classified\":1,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{bare_json}]}"
     @fs.write_file(path_join(temp, "report.json"), bare_report)
     guard load_prior_report(path_join(temp, "report.json")) is Some(bare) else {
       fail("expected prior report to load")
     }
     assert_true(
-      prior_reusable_outcome(bare, m, current, Some("moon x"))
-      is Some((Killed, None, _)),
+      reuse_for_test(bare, m, current, Some("moon x"))
+      is Some({ outcome: Killed, kills: None, reused: true, .. }),
     )
   })
 }
@@ -301,7 +298,7 @@ async test "iterate reloads boundary rows without borrowing comparison verdicts"
     // tell them apart, which is exactly what the identity tuple covers.
     let comparison_row = "{\"path\":\"a.mbt\",\"offset\":0,\"end\":1,\"group\":\"comparison\",\"original\":\"<\",\"replacement\":\">\",\"outcome\":\"KILLED\",\"line\":1,\"column\":1}"
     let boundary_row = "{\"path\":\"a.mbt\",\"offset\":0,\"end\":1,\"group\":\"boundary\",\"original\":\"<\",\"replacement\":\"<=\",\"outcome\":\"KILLED\",\"line\":1,\"column\":1}"
-    let report = "{\"schema\":4,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":2,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":2,\"classified\":2,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{comparison_row},\{boundary_row}]}"
+    let report = "{\"schema\":4,\"files_version\":1,\"target\":null,\"execution\":\"completed\",\"mutation_engine\":\"per-mutant\",\"run_id\":\"test\",\"diagnostics\":null,\"inactive_mutants\":0,\"selection\":{\"version\":1,\"scope\":\"configured\",\"discovered\":2,\"diff_excluded\":0,\"target_inactive\":0,\"shard_excluded\":0,\"selected\":2,\"classified\":2,\"diff\":null,\"shard\":null},\"test_scope\":\"module\",\"turtles_version\":\"\{turtles_version}\",\"moon_version\":\"moon x\",\"files\":{\"a.mbt\":\"hash-a\"},\"mutants\":[\{comparison_row},\{boundary_row}]}"
     @fs.write_file(path_join(temp, "report.json"), report)
     guard load_prior_report(path_join(temp, "report.json")) is Some(prior) else {
       fail("expected prior report to load")
@@ -314,15 +311,14 @@ async test "iterate reloads boundary rows without borrowing comparison verdicts"
     }
     let boundary = { ..mk_mutation("a.mbt", 0, 1, "<", "<="), group: Boundary, }
     assert_true(
-      prior.mutants.get(mutation_identity(comparison))
-      is Some((_, Killed, _, _)),
+      prior.mutants.get(mutation_identity(comparison)) is Some((Killed, _, _)),
     )
     assert_true(
-      prior.mutants.get(mutation_identity(boundary)) is Some((_, Killed, _, _)),
+      prior.mutants.get(mutation_identity(boundary)) is Some((Killed, _, _)),
     )
     assert_true(
-      prior_reusable_outcome(prior, boundary, current, Some("moon x"))
-      is Some((Killed, None, _)),
+      reuse_for_test(prior, boundary, current, Some("moon x"))
+      is Some({ outcome: Killed, kills: None, reused: true, .. }),
     )
     // A boundary mutation the prior run never classified stays fresh.
     let unrecorded = {
@@ -332,7 +328,7 @@ async test "iterate reloads boundary rows without borrowing comparison verdicts"
       group: Boundary,
     }
     assert_true(
-      prior_reusable_outcome(prior, unrecorded, current, Some("moon x")) is None,
+      reuse_for_test(prior, unrecorded, current, Some("moon x")) is None,
     )
   })
 }
@@ -356,10 +352,8 @@ test "iterate never reuses amplification-derived kills" {
     None,
   )
   let m = mk_mutation("a.mbt", 0, 1, "+", "-")
-  prior.mutants[mutation_identity(m)] = (m, Killed, None, true)
-  assert_true(
-    prior_reusable_outcome(prior, m, prior.files, Some("moon x")) is None,
-  )
+  prior.mutants[mutation_identity(m)] = (Killed, None, true)
+  assert_true(reuse_for_test(prior, m, prior.files, Some("moon x")) is None)
   // Amplification configuration is deliberately not trusted: the same
   // conservative guard holds for a disabled or changed-factor run.
 }
@@ -391,7 +385,7 @@ test "iteration requires complete balanced selection metadata" {
   )
   let affected = { ..prior, test_scope: Some("affected"), }
   assert_true(
-    prior_reusable_outcome(
+    reuse_for_test(
       affected,
       mk_mutation("a.mbt", 0, 1, "+", "-"),
       prior.files,
@@ -401,7 +395,7 @@ test "iteration requires complete balanced selection metadata" {
   )
   let unknown_moon = { ..prior, moon_version: None, }
   assert_true(
-    prior_reusable_outcome(
+    reuse_for_test(
       unknown_moon,
       mk_mutation("a.mbt", 0, 1, "+", "-"),
       prior.files,
@@ -473,7 +467,7 @@ async test "schema four target provenance is explicit and cannot cross backend" 
       fail("expected native prior")
     }
     assert_true(
-      prior_reusable_outcome(
+      reuse_for_test(
         native_prior,
         result.mutation,
         files,
@@ -483,12 +477,7 @@ async test "schema four target provenance is explicit and cannot cross backend" 
       is Some(_),
     )
     assert_true(
-      prior_reusable_outcome(
-        native_prior,
-        result.mutation,
-        files,
-        Some("moon test"),
-      )
+      reuse_for_test(native_prior, result.mutation, files, Some("moon test"))
       is None,
     )
     let json = @json.parse(native_text)
@@ -515,12 +504,7 @@ async test "schema four target provenance is explicit and cannot cross backend" 
     }
     assert_true(default_prior.target is None)
     assert_true(
-      prior_reusable_outcome(
-        default_prior,
-        result.mutation,
-        files,
-        Some("moon test"),
-      )
+      reuse_for_test(default_prior, result.mutation, files, Some("moon test"))
       is Some(_),
     )
   })
@@ -556,7 +540,6 @@ async test "iterate refuses verdicts from another mutation engine or a legacy re
         files,
         Some("moon test"),
         None,
-        None,
         mode,
       )[0]
     }
@@ -564,8 +547,41 @@ async test "iterate refuses verdicts from another mutation engine or a legacy re
     assert_true(verify(configured_mutation_engine(false)) is None)
     let json = @json.parse(@fs.read_file(path).text())
     guard json is Object(fields) else { fail("expected report object") }
+    fields.remove("files_version")
+    @fs.write_file(path, json.stringify())
+    assert_true(verify(engine) is None)
+    fields["files_version"] = Json(99)
+    @fs.write_file(path, json.stringify())
+    assert_true(verify(engine) is None)
+    fields["files_version"] = Json(fingerprint_set_version)
     fields.remove("mutation_engine")
     @fs.write_file(path, json.stringify())
     assert_true(verify(engine) is None)
   })
+}
+
+///|
+async test "document tests invalidate iteration on edits, additions and deletions" {
+  let root = @fs.tmpdir(prefix="turtles-doc-cache")
+  defer @fs.rmdir(root, recursive=true)
+  let doc = path_join(root, "README.mbt.md")
+  write_file(
+    path_join(root, "lib.mbt"),
+    "pub fn add(a : Int, b : Int) -> Int { a + b }",
+  )
+  let without = fingerprint_files(root)
+  write_file(doc, "test case A")
+  let original = fingerprint_files(root)
+  assert_true(original.contains("README.mbt.md"))
+  assert_true(fingerprints_match(original, fingerprint_files(root)))
+  assert_false(fingerprints_match(without, original))
+  write_file(doc, "test case B")
+  assert_false(fingerprints_match(original, fingerprint_files(root)))
+  @fs.remove(doc)
+  assert_false(fingerprints_match(original, fingerprint_files(root)))
+  assert_true(fingerprints_match(without, fingerprint_files(root)))
+  assert_eq(
+    discover_mutations(root, None, default_project_config(), [], []).length(),
+    1,
+  )
 }

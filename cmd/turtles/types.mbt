@@ -336,6 +336,7 @@ struct JsonReport {
   mutants : Array[JsonMutation]
   summary : JsonSummary
   skipped_files : Array[JsonSkippedFile]
+  files_version : Int32
   files : Map[String, String]?
   regressions : Array[String]
   /// live `properties/<id>.mbt` files written by --emit-properties

@@ -101,7 +101,7 @@ default `check`/`test` classification, so self-mutation cannot recurse.
 
 ## JSON report schema
 
-Schema `3` records, per mutant: `id`, `path`, `line`, `column`, `offset`,
+Schema `4` records, per mutant: `id`, `path`, `line`, `column`, `offset`,
 `end`, `group`, `visibility`, `original`, `replacement`, `outcome`,
 `duration_ms`, `reused`, plus optional `packages`, `killed_by`, and
 `attribution`. The report header carries `module`, `turtles_version`,
@@ -111,7 +111,13 @@ fingerprints, `skipped_files`, and `regressions`; the summary adds `reused`,
 split. Target-aware classification adds `inactive_mutants` and
 `inactive_files`, excluded from the mutation score. Optional PBT fields
 record witnesses, skipped witnesses, amplified kills, and property files.
-Schema-2 reports are not reusable with `--iterate`.
+The input set carries a separate `files_version`. Version 1 includes
+`*.mbt.md` doctests in the fingerprints and excludes unchanged generated
+templates. Earlier reports without the version, even schema 4 reports, cannot
+prove whether a since-deleted doctest killed a mutant. They are re-evaluated
+once. Reuse checks the complete fingerprint set and toolchain once before
+looking up individual identities. A different target, engine or test scope
+invalidates reuse.
 
 ## PBT regression acceptance
 

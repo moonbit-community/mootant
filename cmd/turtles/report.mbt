@@ -242,6 +242,7 @@ fn build_report(
       score_private: visibility_summary(results, Private),
     },
     skipped_files,
+    files_version: fingerprint_set_version,
     files: Some(files),
     regressions,
     properties,

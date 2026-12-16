@@ -1,4 +1,9 @@
 ///|
+/// The first versioned input set includes Markdown doctests. Even if none
+/// exist now, an unversioned report may have relied on one since deleted.
+let fingerprint_set_version : Int32 = 1
+
+///|
 /// A prior run's report, distilled for --iterate reuse decisions.
 struct PriorReport {
   schema : Int32
@@ -7,9 +12,7 @@ struct PriorReport {
   target : String?
   test_scope : String?
   files : Map[String, String]
-  /// identity -> (mutation, outcome, kills, amplified): the flag travels
-  /// so a reused KILLED verdict can keep --pbt-amplify's attribution
-  mutants : Map[String, (Mutation, Outcome, Array[Kill]?, Bool)]
+  mutants : Map[String, (Outcome, Array[Kill]?, Bool)]
 }
 
 ///|
@@ -64,6 +67,8 @@ async fn load_prior_report(
     None => return None
   }
   guard schema == 4 &&
+    json_field_string_or_number(top, "files_version") ==
+    Some(fingerprint_set_version) &&
     json_field_string(top, "execution") == Some("completed") &&
     json_field_string(top, "mutation_engine") == Some(mutation_engine) &&
     prior_selection_complete(top) else {
@@ -74,29 +79,24 @@ async fn load_prior_report(
     _ => return None
   }
   let files : Map[String, String] = Map([])
-  match top.get("files") {
-    Some(Object(entries)) =>
-      for entry in entries {
-        match json_string(entry.1) {
-          Some(hash) => files[entry.0] = hash
-          None => ()
-        }
-      }
-    _ => ()
+  guard top.get("files") is Some(Object(fingerprints)) &&
+    top.get("mutants") is Some(Array(rows)) else {
+    return None
   }
-  let mutants : Map[String, (Mutation, Outcome, Array[Kill]?, Bool)] = Map([])
-  match top.get("mutants") {
-    Some(Array(entries)) =>
-      for entry in entries {
-        match parse_prior_mutant(entry) {
-          Some((mutation, outcome, kills, amplified)) =>
-            mutants[mutation_identity(mutation)] = (
-              mutation, outcome, kills, amplified,
-            )
-          None => ()
-        }
-      }
-    _ => ()
+  for path, value in fingerprints {
+    guard value is String(hash) else { return None }
+    files[path] = hash
+  }
+  let mutants = Map([])
+  for row in rows {
+    guard parse_prior_mutant(row) is Some((mutation, outcome, kills, amplified)) else {
+      return None
+    }
+    let key = mutation_identity(mutation)
+    if mutants.contains(key) {
+      return None
+    }
+    mutants[key] = (outcome, kills, amplified)
   }
   Some({
     schema,
@@ -243,56 +243,82 @@ fn fingerprints_match(
 }
 
 ///|
-/// Reuse is only ever an optimization: any doubt sends the mutant back
-/// through the classifier. Reuse a prior KILLED/UNVIABLE verdict iff the
-/// mutant's identity tuple matches (path + byte span + both texts +
-/// operator group — never line numbers), the whole fingerprint map is
-/// unchanged — a verdict may owe its outcome to a test file, `moon.pkg`
-/// target rules, `moon.mod`, or `turtles.toml`, not just the mutated
-/// source — and the same turtles/moon toolchain produced the prior
-/// report. Survived/Timeout are never reused — they are exactly what an
-/// iterated run must re-examine.
-fn prior_reusable_outcome(
-  prior : PriorReport,
-  mutation : Mutation,
-  current_files : Map[String, String],
+/// Only a validated report can serve lookups. Validation compares the whole
+/// fingerprint set once per invocation, independent of the mutant count.
+priv struct ReuseIndex {
+  prior : PriorReport
+}
+
+///|
+fn PriorReport::validate(
+  self : PriorReport,
+  files : Map[String, String],
   moon_version : String?,
-  target~ : String? = None,
-) -> (Outcome, Array[Kill]?, Bool)? {
-  if prior.schema != 4 {
+  target : String?,
+) -> ReuseIndex? {
+  guard self.schema == 4 &&
+    self.turtles_version == Some(turtles_version) &&
+    moon_version is Some(_) &&
+    self.moon_version == moon_version &&
+    self.target == target &&
+    self.test_scope == Some("module") &&
+    fingerprints_match(self.files, files) else {
     return None
   }
-  if prior.turtles_version != Some(turtles_version) {
+  Some({ prior: self, })
+}
+
+///|
+fn ReuseIndex::lookup(
+  self : ReuseIndex,
+  mutation : Mutation,
+) -> MutationResult? {
+  // Re-run amplified kills regardless of the current factor. They depend
+  // on a different test budget and seed.
+  guard self.prior.files.contains(mutation.path) &&
+    self.prior.mutants.get(mutation_identity(mutation))
+    is Some((outcome, kills, false)) &&
+    outcome is (Killed | Unviable) else {
     return None
   }
-  if moon_version is None || prior.moon_version != moon_version {
-    return None
+  Some({
+    mutation,
+    outcome,
+    duration_ms: 0L,
+    reused: true,
+    packages: None,
+    kills: if outcome is Killed {
+      kills
+    } else {
+      None
+    },
+    witness: None,
+    witness_skipped: None,
+    amplified: None,
+  })
+}
+
+///|
+async fn iterate_reuse(
+  output_dir : String,
+  mutations : Array[Mutation],
+  files : Map[String, String],
+  moon_version : String?,
+  target : String?,
+  mutation_engine : String,
+) -> Array[MutationResult?] {
+  let path = path_join(output_dir, "report.json")
+  guard load_prior_report(path, mutation_engine~) is Some(prior) &&
+    prior.validate(files, moon_version, target) is Some(index) else {
+    println(
+      "Iterate: reusing 0/\{mutations.length()} verdicts (no compatible report at \{path})",
+    )
+    return Array::make(mutations.length(), None)
   }
-  if prior.target != target || prior.test_scope != Some("module") {
-    return None
-  }
-  guard fingerprints_match(prior.files, current_files) else { return None }
-  guard prior.files.get(mutation.path) is Some(recorded_hash) &&
-    current_files.get(mutation.path) == Some(recorded_hash) else {
-    return None
-  }
-  guard prior.mutants.get(mutation_identity(mutation))
-    is Some((_, outcome, kills, amplified)) else {
-    return None
-  }
-  // Amplification changes both budget and seeds. Its kills are never
-  // reusable, even when amplification is enabled again: conservatively
-  // reclassify and rerun the current analysis instead of losing provenance.
-  if amplified {
-    return None
-  }
-  match outcome {
-    // The kill's attribution travels with the verdict: a reused row
-    // keeps the prior report's killed_by rather than degrading to
-    // "unavailable". `amplified` is carried along and only emitted when
-    // the current run also has --pbt-amplify on.
-    Killed => Some((outcome, kills, amplified))
-    Unviable => Some((outcome, None, false))
-    Survived | Timeout => None
-  }
+  let reuse = mutations.map(m => index.lookup(m))
+  let matched = reuse.iter().filter(item => item is Some(_)).count()
+  println(
+    "Iterate: reusing \{matched}/\{mutations.length()} verdicts from \{path}",
+  )
+  reuse
 }

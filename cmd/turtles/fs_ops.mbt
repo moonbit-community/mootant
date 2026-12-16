@@ -68,10 +68,11 @@ async fn is_nested_module(dir : String) -> Bool {
 
 ///|
 /// Files that make classification reproducible: every `.mbt` source
-/// (test or not), package/module manifests, and `turtles.toml`. Nested
+/// (test or not), Markdown doctests, package/module manifests, and `turtles.toml`. Nested
 /// modules stay out — the root module's `moon test` never builds them.
 fn is_fingerprint_file(name : String) -> Bool {
   name.has_suffix(".mbt") ||
+  name.has_suffix(".mbt.md") ||
   name == "moon.pkg" ||
   name == "moon.pkg.json" ||
   name == "moon.mod" ||
