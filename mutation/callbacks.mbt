@@ -40,7 +40,9 @@ fn AstCandidateVisitor::record_parameter_edits(
   ret : @syntax.Type?,
   body : @syntax.DeclBody,
 ) -> Unit {
-  let calls = (self.enabled)(Unshare) || (self.enabled)(Callback)
+  let calls = (self.enabled)(Unshare) ||
+    (self.enabled)(Callback) ||
+    (self.enabled)(Overshoot)
   guard (calls || (self.enabled)(Projection)) && body is DeclBody(expr~) else {
     return
   }
@@ -114,6 +116,9 @@ impl @syntax.IterVisitor for Callbacks with fn visit_Expr(self, expr) {
     self.call_inputs(expr) is Some(_) {
     let call = self.scanner.expr_text(expr)
     self.scanner.replace_expr(Callback, expr, "({ let _ = \{call}; \{call} })")
+  }
+  if (self.scanner.enabled)(Overshoot) {
+    self.record_overshoot(expr)
   }
   @syntax.IterVisitor::visit_Expr(@syntax.IterVisitor::base(self), expr)
 }

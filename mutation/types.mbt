@@ -13,6 +13,7 @@ pub(all) enum OperatorGroup {
   Adt
   Unshare
   Callback
+  Overshoot
 }
 
 ///|
@@ -30,9 +31,10 @@ pub fn operator_group_from_string(value : String) -> OperatorGroup raise {
     "adt" => Adt
     "unshare" => Unshare
     "callback" => Callback
+    "overshoot" => Overshoot
     other =>
       fail(
-        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, adt, unshare, or callback",
+        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, adt, unshare, callback, or overshoot",
       )
   }
 }
@@ -52,6 +54,7 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
     Adt => "adt"
     Unshare => "unshare"
     Callback => "callback"
+    Overshoot => "overshoot"
   }
 }
 
@@ -62,7 +65,14 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
 pub fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
   match group {
     Comparison | Boolean | Arithmetic | Literal | Condition => true
-    Body | Boundary | Projection | Algebraic | Adt | Unshare | Callback => false
+    Body
+    | Boundary
+    | Projection
+    | Algebraic
+    | Adt
+    | Unshare
+    | Callback
+    | Overshoot => false
   }
 }
 

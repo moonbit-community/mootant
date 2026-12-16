@@ -161,13 +161,32 @@ async fn main {
   )
   verify(
     "callback",
-    2,
+    3,
     [("init()", "({ let _ = init(); init() })")],
     (
       #|test "a single call is sufficient for initialization" {
       #|  let calls = Ref(0)
       #|  ignore(@semantic.initialize(() => { calls.val += 1; 7 }))
       #|  assert_eq(calls.val, 1)
+      #|}
+      #|
+    ),
+  )
+  verify(
+    "overshoot",
+    1,
+    [
+      (
+        "break true", "({ if it.next() is Some(x) { let _ = pred(x) }; break true })",
+      ),
+    ],
+    (
+      #|test "stop immediately and leave the next element available" {
+      #|  let seen = []
+      #|  let it = [4, 8, 3].iter()
+      #|  assert_true(@semantic.matches(it, x => { seen.push(x); x == 8 }))
+      #|  assert_eq(seen, [4, 8])
+      #|  assert_eq(it.next(), Some(3))
       #|}
       #|
     ),

@@ -141,7 +141,7 @@ async fn classify_batch(
   if schemata &&
     active_mutations.length() - batch.completed >= 2 &&
     active_mutations.any(m => {
-      !(m.group is (Projection | Adt | Unshare | Callback))
+      !(m.group is (Projection | Adt | Unshare | Callback | Overshoot))
     }) {
     let pruned = hover_prune_unviable(
       baseline,

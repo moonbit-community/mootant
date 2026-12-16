@@ -138,3 +138,17 @@ Partial applications, computed arguments, qualified calls and shadowed
 callees do not qualify. A wildcard binding avoids introducing a reference
 to a possibly shadowed `ignore`. The standalone runner exercises effects,
 exceptions and state changes that value-only assertions can miss.
+
+## Short-circuit lookahead
+
+`overshoot` evaluates a unary Boolean predicate on at most one more item
+before a decisive `break` or `return`. The original exit expression remains
+outside the lookahead binding. End-of-input is checked before the extra call.
+The scanner recognizes direct `if` and `guard` exits, including a negated
+predicate. It uses the current iterator, a checked next array index, or the
+recursive tail that the other branch passes to `continue`. Unindexed array
+and string loops share one explicit iterator with the extra read, preserving
+Unicode scalar boundaries. The runner applies each edit separately.
+
+Record the predicate's input prefix or read the next iterator element after
+success. Include empty inputs and a match at the final element as controls.
