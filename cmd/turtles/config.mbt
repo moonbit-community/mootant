@@ -25,7 +25,7 @@ fn print_help() -> Unit {
       #|      --affected          Experimental: scope tests to affected packages
       #|      --operators <LIST>  Comma-separated operator groups (overrides
       #|                        turtles.toml; opt-in: body, boundary, projection,
-      #|                        algebraic, adt, unshare, callback, overshoot, schedule)
+      #|                        algebraic, adt, unshare, callback, overshoot, schedule, force)
       #|      --emit-regressions  Write regression-test templates for property kills
       #|      --emit-properties   Write property-test suggestions for survivors
       #|      --pbt-witness       Differential QuickCheck witness for survivors

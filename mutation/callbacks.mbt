@@ -44,19 +44,22 @@ fn AstCandidateVisitor::record_parameter_edits(
     (self.enabled)(Callback) ||
     (self.enabled)(Overshoot) ||
     (self.enabled)(Schedule)
-  guard (calls || (self.enabled)(Projection)) && body is DeclBody(expr~) else {
-    return
-  }
+  guard body is DeclBody(expr~) else { return }
+  let force = (self.enabled)(Force)
+  guard calls || force || (self.enabled)(Projection) else { return }
   let declared = declared_parameters(params)
   let is_callback = ty => ty is @syntax.Type::Arrow(is_async=None, ..)
   let scan_calls = calls && declared.any(p => is_callback(p.1))
-  guard scan_calls || (self.enabled)(Projection) else { return }
+  guard scan_calls || force || (self.enabled)(Projection) else { return }
   let locals = bound_names(expr)
   let parameters = Map([])
   for (name, ty) in declared {
     if !locals.names.contains(name) {
       parameters[name] = ty
     }
+  }
+  if force {
+    self.record_forces(expr, parameters, locals)
   }
   guard !parameters.is_empty() else { return }
   if (self.enabled)(Projection) {

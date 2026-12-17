@@ -59,6 +59,7 @@ pub(all) enum OperatorGroup {
   Callback
   Overshoot
   Schedule
+  Force
 }
 
 type PackageTypes

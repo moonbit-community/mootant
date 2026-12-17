@@ -15,6 +15,7 @@ pub(all) enum OperatorGroup {
   Callback
   Overshoot
   Schedule
+  Force
 }
 
 ///|
@@ -34,9 +35,10 @@ pub fn operator_group_from_string(value : String) -> OperatorGroup raise {
     "callback" => Callback
     "overshoot" => Overshoot
     "schedule" => Schedule
+    "force" => Force
     other =>
       fail(
-        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, adt, unshare, callback, overshoot, or schedule",
+        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, adt, unshare, callback, overshoot, schedule, or force",
       )
   }
 }
@@ -58,6 +60,7 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
     Callback => "callback"
     Overshoot => "overshoot"
     Schedule => "schedule"
+    Force => "force"
   }
 }
 
@@ -76,7 +79,8 @@ pub fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
     | Unshare
     | Callback
     | Overshoot
-    | Schedule => false
+    | Schedule
+    | Force => false
   }
 }
 

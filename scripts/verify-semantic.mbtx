@@ -205,4 +205,24 @@ async fn main {
     ),
     fixture="observations",
   )
+  verify(
+    "force",
+    1,
+    [
+      (
+        "() => cell.force()", "({ let turtles_forced = cell.force(); () => turtles_forced })",
+      ),
+    ],
+    (
+      #|test "creating a reader keeps the cell suspended" {
+      #|  let calls = Ref(0)
+      #|  let read = @observations.reader(() => { calls.val += 1; 7 })
+      #|  assert_eq(calls.val, 0)
+      #|  assert_eq(read(), 7)
+      #|  assert_eq(calls.val, 1)
+      #|}
+      #|
+    ),
+    fixture="observations",
+  )
 }

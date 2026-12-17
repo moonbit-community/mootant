@@ -165,3 +165,17 @@ and append-based output loops do not have this shape.
 
 Record a trace of distinct inputs as well as the result. For indexed
 callbacks also check that the original index travels with the element.
+
+## Premature forcing
+
+`force` looks for zero-argument `.force()` calls on simple local receivers.
+It can pull a demand out of a synchronous nullary closure, replacing the
+original read with a fresh local, or force a cell in the alternative of an
+`if` or a two-arm `match` that previously left it untouched. For each move,
+the receiver must be in scope at the destination. Mutable receivers,
+computed receivers and receivers bound inside the boundary are excluded.
+
+The method name is source evidence for the protocol. The scanner cannot
+prove memoization. Check a counter or `peek()` before the first demand and
+again after partial consumption, when two equal final values can conceal
+different amounts of work.
