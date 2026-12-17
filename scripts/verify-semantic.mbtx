@@ -15,18 +15,17 @@ async fn verify(
   total : Int32,
   survivors : Array[(String, String)],
   stronger : String,
+  fixture~ : String = "semantic",
 ) -> Unit {
   let temp = @fs.tmpdir(prefix="turtles-semantic")
   defer @fs.rmdir(temp, recursive=true)
   let dir = temp + "/module"
   let out = temp + "/out"
   @fs.mkdir(dir)
-  for name in @fs.readdir("fixtures/semantic") {
+  let source = "fixtures/" + fixture
+  for name in @fs.readdir(source) {
     if name.has_suffix(".mbt") || name == "moon.pkg" || name == "moon.mod" {
-      @fs.write_file(
-        dir + "/" + name,
-        @fs.read_file("fixtures/semantic/" + name),
-      )
+      @fs.write_file(dir + "/" + name, @fs.read_file(source + "/" + name))
     }
   }
   let ids = []
@@ -190,5 +189,20 @@ async fn main {
       #|}
       #|
     ),
+  )
+  verify(
+    "schedule",
+    1,
+    [("(f(x), f(y))", "({ let turtles_right = f(y); (f(x), turtles_right) })")],
+    (
+      #|test "callback order is observable even when both values are correct" {
+      #|  let seen = []
+      #|  let output = @observations.pair(4, 8, x => { seen.push(x); x + 1 })
+      #|  assert_eq(output, (5, 9))
+      #|  assert_eq(seen, [4, 8])
+      #|}
+      #|
+    ),
+    fixture="observations",
   )
 }

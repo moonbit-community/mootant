@@ -152,3 +152,16 @@ Unicode scalar boundaries. The runner applies each edit separately.
 
 Record the predicate's input prefix or read the next iterator element after
 success. Include empty inputs and a match at the final element as controls.
+
+## Callback order
+
+`schedule` changes the order of independent callback calls. A pair of
+calls through the same parameter can evaluate the right side first while
+returning the pair in its original order. Array visits and pointwise
+writes can traverse backwards while using each index for the same element.
+A list traversal that constructs cells from the mapped values can reverse
+its input and reverse the result back. Folds, short-circuiting predicates
+and append-based output loops do not have this shape.
+
+Record a trace of distinct inputs as well as the result. For indexed
+callbacks also check that the original index travels with the element.

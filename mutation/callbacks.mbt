@@ -42,7 +42,8 @@ fn AstCandidateVisitor::record_parameter_edits(
 ) -> Unit {
   let calls = (self.enabled)(Unshare) ||
     (self.enabled)(Callback) ||
-    (self.enabled)(Overshoot)
+    (self.enabled)(Overshoot) ||
+    (self.enabled)(Schedule)
   guard (calls || (self.enabled)(Projection)) && body is DeclBody(expr~) else {
     return
   }
@@ -63,17 +64,11 @@ fn AstCandidateVisitor::record_parameter_edits(
   }
   if scan_calls {
     let visitor = Callbacks::{ scanner: self, params: parameters, locals, }
+    if (self.enabled)(Schedule) && params.length() == 2 {
+      visitor.schedule_list(declared, ret, expr)
+    }
     @syntax.IterVisitor::visit_Expr(visitor, expr)
   }
-}
-
-///|
-fn AstCandidateVisitor::expr_text(
-  self : AstCandidateVisitor,
-  expr : @syntax.Expr,
-) -> String {
-  let (start, end) = @source.loc_bytes(self.boundaries, expr.loc())
-  @utf8.decode_lossy(self.bytes[start:end])
 }
 
 ///|
@@ -119,6 +114,9 @@ impl @syntax.IterVisitor for Callbacks with fn visit_Expr(self, expr) {
   }
   if (self.scanner.enabled)(Overshoot) {
     self.record_overshoot(expr)
+  }
+  if (self.scanner.enabled)(Schedule) {
+    self.record_schedule(expr)
   }
   @syntax.IterVisitor::visit_Expr(@syntax.IterVisitor::base(self), expr)
 }

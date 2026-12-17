@@ -141,7 +141,16 @@ async fn classify_batch(
   if schemata &&
     active_mutations.length() - batch.completed >= 2 &&
     active_mutations.any(m => {
-      !(m.group is (Projection | Adt | Unshare | Callback | Overshoot))
+      // Only groups with a matching SchemataCollectVisitor rule can pack.
+      m.group
+      is (Comparison
+      | Boundary
+      | Arithmetic
+      | Boolean
+      | Literal
+      | Condition
+      | Body
+      | Algebraic)
     }) {
     let pruned = hover_prune_unviable(
       baseline,

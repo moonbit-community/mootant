@@ -17,7 +17,7 @@ OUTCOMES = ("killed", "survived", "timeout", "unviable")
 VISIBILITIES = ("public", "private", "test")
 KILL_KINDS = {"Property": "property", "Snapshot": "snapshot",
               "DocTest": "doc_test", "Assertion": "assertion"}
-GROUPS = ("comparison", "boolean", "arithmetic", "literal", "condition", "body", "boundary", "projection", "algebraic", "adt", "unshare", "callback", "overshoot")
+GROUPS = ("comparison", "boolean", "arithmetic", "literal", "condition", "body", "boundary", "projection", "algebraic", "adt", "unshare", "callback", "overshoot", "schedule")
 ATTENTION = {
     "SURVIVED": "The test oracle did not kill this mutant.",
     "TIMEOUT": "This mutant exceeded a check or test timeout.",

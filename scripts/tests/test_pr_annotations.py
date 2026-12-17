@@ -42,7 +42,7 @@ class AnnotationTests(unittest.TestCase):
         )
 
     def test_semantic_mutant_identities(self):
-        for group in ("projection", "algebraic", "adt", "unshare", "callback", "overshoot"):
+        for group in ("projection", "algebraic", "adt", "unshare", "callback", "overshoot", "schedule"):
             row = dict(self.report["mutants"][0], group=group)
             identity = "\0".join(str(row[key]) for key in
                                  ("path", "offset", "end", "original", "replacement", "group"))

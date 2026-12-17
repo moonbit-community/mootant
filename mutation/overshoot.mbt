@@ -9,14 +9,6 @@ priv struct ShortCircuit {
 }
 
 ///|
-fn ungroup(expr : @syntax.Expr) -> @syntax.Expr {
-  match expr {
-    Group(expr~, ..) => ungroup(expr)
-    _ => expr
-  }
-}
-
-///|
 fn is_exit(expr : @syntax.Expr) -> Bool {
   ungroup(expr) is (Break(label=None, ..) | Return(..))
 }
@@ -68,11 +60,7 @@ fn AstCandidateVisitor::expose_iterator(
   receiver : @syntax.Expr,
   stop : ShortCircuit,
 ) -> Unit {
-  let original = self.expr_text(loop_)
-  let mut cursor = "turtles_iter"
-  while original.contains(cursor) {
-    cursor += "_"
-  }
+  let cursor = self.fresh_name(loop_, "turtles_iter")
   let (start, end) = @source.loc_bytes(self.boundaries, loop_.loc())
   let (src_start, src_end) = @source.loc_bytes(self.boundaries, receiver.loc())
   let (exit_start, exit_end) = @source.loc_bytes(
@@ -114,8 +102,7 @@ fn Callbacks::foreach_overshoot(
     constr_id.id is Ident(name=ty) else {
     return
   }
-  let array = ty
-    is ("Array" | "ArrayView" | "FixedArray" | "ReadOnlyArray" | "MutArrayView")
+  let array = is_indexed_source(ty)
   let result = self.scanner.expr_text(stop.exit)
   match patterns.to_array() {
     [Var(x)] if x.name == stop.item =>
