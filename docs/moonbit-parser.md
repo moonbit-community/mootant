@@ -179,3 +179,18 @@ The method name is source evidence for the protocol. The scanner cannot
 prove memoization. Check a counter or `peek()` before the first demand and
 again after partial consumption, when two equal final values can conceal
 different amounts of work.
+
+## Equivalent representatives
+
+`representative` changes which member of an equality class is kept. It uses
+the equality arm of a direct key comparison, an adjacent equal run in an
+indexed source, or a key lookup whose slot is used to replace a stored
+pair. The run must advance by one in the direction checked by the
+comparison and return its final cursor. Key projections stay distinct
+from the payload. A change to the representative leaves the retained
+value in its original slot.
+
+For a distinguishing test, use keys with equal ranks and different labels.
+Have both `Eq` and `Compare` use only the rank. Check the retained label
+directly, as a key equality assertion cannot distinguish it. Exercise
+ascending and descending input independently.

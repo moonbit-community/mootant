@@ -46,11 +46,13 @@ fn AstCandidateVisitor::record_parameter_edits(
     (self.enabled)(Schedule)
   guard body is DeclBody(expr~) else { return }
   let force = (self.enabled)(Force)
-  guard calls || force || (self.enabled)(Projection) else { return }
+  let representative = (self.enabled)(Representative)
+  let needs_scope = force || representative || (self.enabled)(Projection)
+  guard calls || needs_scope else { return }
   let declared = declared_parameters(params)
   let is_callback = ty => ty is @syntax.Type::Arrow(is_async=None, ..)
   let scan_calls = calls && declared.any(p => is_callback(p.1))
-  guard scan_calls || force || (self.enabled)(Projection) else { return }
+  guard scan_calls || needs_scope else { return }
   let locals = bound_names(expr)
   let parameters = Map([])
   for (name, ty) in declared {
@@ -60,6 +62,10 @@ fn AstCandidateVisitor::record_parameter_edits(
   }
   if force {
     self.record_forces(expr, parameters, locals)
+  }
+  if representative {
+    let keys = Representatives::{ scanner: self, params: parameters, }
+    @syntax.IterVisitor::visit_Expr(keys, expr)
   }
   guard !parameters.is_empty() else { return }
   if (self.enabled)(Projection) {

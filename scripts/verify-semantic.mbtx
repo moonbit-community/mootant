@@ -225,4 +225,17 @@ async fn main {
     ),
     fixture="observations",
   )
+  verify(
+    "representative",
+    1,
+    [("stored", "incoming")],
+    (
+      #|test "retaining the same rank keeps the first label" {
+      #|  let key = @observations.keep({rank:1,label:"a"}, {rank:1,label:"b"})
+      #|  assert_eq(key.label, "a")
+      #|}
+      #|
+    ),
+    fixture="observations",
+  )
 }

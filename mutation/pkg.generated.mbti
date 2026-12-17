@@ -60,6 +60,7 @@ pub(all) enum OperatorGroup {
   Overshoot
   Schedule
   Force
+  Representative
 }
 
 type PackageTypes
