@@ -36,7 +36,7 @@ test "projection uses stable reads and typed argument peers without capturing sh
     #|fn write(p : Pos) -> Unit { p.x = 1 }
     #|fn unstable() -> Int { make().x }
     #|fn shadow(p : Pos) -> Int { let p = other(); p.x }
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skip(a : Pos) -> Int { a.x }
     #|test { ignore(make().x) }
   let result = @mutation.scan("p.mbt", text, enabled=g => g == Projection)

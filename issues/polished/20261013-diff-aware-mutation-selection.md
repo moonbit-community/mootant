@@ -16,11 +16,11 @@ Gitの実行やpatch適用はしない。差分限定の完了と、全モジュ
 
 ## 背景
 
-調査基点は turtles 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
+調査基点は upstream 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
 
 - [main.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/main.mbt): discovery、listing、fingerprint、reuseの接続。
 - [runner.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/runner.mbt): target-active分割とpristine baseline。
-- [fs_ops.mbt](../../cmd/turtles/fs_ops.mbt)、[iterate.mbt](../../cmd/turtles/iterate.mbt): 全入力の収集と再利用条件。
+- [fs_ops.mbt](../../cmd/mootant/fs_ops.mbt)、[iterate.mbt](../../cmd/mootant/iterate.mbt): 全入力の収集と再利用条件。
 - [cargo-mutants --in-diff](https://mutants.rs/in-diff.html): 変更領域で候補を絞るモデルと、テストだけの変更を検証できない限界が参考。
 
 ## 問題
@@ -173,11 +173,11 @@ moon info --target native
 moon run scripts/verify-diff-selection.mbtx
 ```
 
-実装後の利用例。Gitは利用者が実行するものでturtlesから起動しない。
+実装後の利用例。Gitは利用者が実行するものでmootantから起動しない。
 
 ```sh
-git diff --relative --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ BASE...HEAD -- . > /tmp/turtles-change.diff
-turtles --dir . --in-diff /tmp/turtles-change.diff --target native
+git diff --relative --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ BASE...HEAD -- . > /tmp/mootant-change.diff
+mootant --dir . --in-diff /tmp/mootant-change.diff --target native
 ```
 
 BASE/HEADは利用者が選ぶrevisionで、checkoutはnew側と整合させる。

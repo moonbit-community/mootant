@@ -2,10 +2,10 @@
 async test "only the boolean mutant starts a persistent helper" {
   if should_timeout() {
     match (
-      @env.get_env_var("TURTLES_TIMEOUT_HELPER"),
-      @env.get_env_var("TURTLES_TIMEOUT_HELPER_SCRIPT"),
-      @env.get_env_var("TURTLES_TIMEOUT_HELPER_TOKEN"),
-      @env.get_env_var("TURTLES_TIMEOUT_HELPER_READY"),
+      @env.get_env_var("MOOTANT_TIMEOUT_HELPER"),
+      @env.get_env_var("MOOTANT_TIMEOUT_HELPER_SCRIPT"),
+      @env.get_env_var("MOOTANT_TIMEOUT_HELPER_TOKEN"),
+      @env.get_env_var("MOOTANT_TIMEOUT_HELPER_READY"),
     ) {
       (Some(helper), Some(script), Some(token), Some(ready)) => {
         @process.spawn_orphan(

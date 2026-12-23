@@ -18,7 +18,7 @@ def source_hashes(module):
 
 def run(module, output, *flags):
     before = source_hashes(module)
-    result = subprocess.run(['moon', 'run', 'cmd/turtles', '--', '--dir', str(module),
+    result = subprocess.run(['moon', 'run', 'cmd/mootant', '--', '--dir', str(module),
                              '--output-dir', str(output), '--timeout', '120', *flags],
                             cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout, flush=True)
@@ -37,7 +37,7 @@ def hole_fixture(path, control=False):
     (path / 'lib_test.mbt').write_text(f'test "identity" {{ @quickcheck.check((x : Int) => {prop}) }}\n')
 
 
-with tempfile.TemporaryDirectory(prefix='turtles-pbt-') as tmp:
+with tempfile.TemporaryDirectory(prefix='mootant-pbt-') as tmp:
     temp = Path(tmp)
     module = temp / 'hole'
     hole_fixture(module)

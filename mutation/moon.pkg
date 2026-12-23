@@ -1,5 +1,5 @@
 import {
-  "f4ah6o/turtles/internal/source",
+  "moonbit-community/mootant/internal/source",
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/list",

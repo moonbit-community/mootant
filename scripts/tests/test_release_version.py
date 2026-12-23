@@ -56,15 +56,15 @@ class ReleaseVersionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "version marker"):
                 validate_cli_version(root, "moon-binstall", (0, 1, 1))
 
-    def test_turtles_cli_must_match_manifest(self):
+    def test_mootant_cli_must_match_manifest(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            cli = root / "cmd/turtles/config.mbt"
+            cli = root / "cmd/mootant/config.mbt"
             cli.parent.mkdir(parents=True)
-            cli.write_text('let turtles_version : String = "0.4.0"\n')
-            validate_cli_version(root, "turtles", (0, 4, 0))
+            cli.write_text('let mootant_version : String = "0.4.0"\n')
+            validate_cli_version(root, "mootant", (0, 4, 0))
             with self.assertRaisesRegex(ValueError, "version marker"):
-                validate_cli_version(root, "turtles", (0, 4, 1))
+                validate_cli_version(root, "mootant", (0, 4, 1))
 
     def _valid_release(self):
         return {
@@ -80,10 +80,10 @@ class ReleaseVersionTests(unittest.TestCase):
                     "digest": "sha256:" + "a" * 64,
                 }
                 for name in (
-                    "turtles-darwin-aarch64",
-                    "turtles-linux-aarch64",
-                    "turtles-linux-x86_64",
-                    "turtles-windows-x86_64.exe",
+                    "mootant-darwin-aarch64",
+                    "mootant-linux-aarch64",
+                    "mootant-linux-x86_64",
+                    "mootant-windows-x86_64.exe",
                 )
             ],
         }
@@ -101,10 +101,10 @@ class ReleaseVersionTests(unittest.TestCase):
             "v0.4.0",
             frozenset(
                 {
-                    "turtles-darwin-aarch64",
-                    "turtles-linux-aarch64",
-                    "turtles-linux-x86_64",
-                    "turtles-windows-x86_64.exe",
+                    "mootant-darwin-aarch64",
+                    "mootant-linux-aarch64",
+                    "mootant-linux-x86_64",
+                    "mootant-windows-x86_64.exe",
                 }
             ),
         )
@@ -154,7 +154,7 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_wrong_asset_or_tag_is_not_treated_as_published(self):
         release = self._valid_release()
-        release["assets"][0]["name"] = "turtles-linux-x86_64"
+        release["assets"][0]["name"] = "mootant-linux-x86_64"
         with self.assertRaisesRegex(ValueError, "unexpected asset|duplicate asset"):
             self._inspect(release)
         release = self._valid_release()
@@ -168,7 +168,7 @@ class ReleaseVersionTests(unittest.TestCase):
                 self._response(404, {"message": "Not Found"}),
                 1,
                 "v0.4.0",
-                frozenset({"turtles-darwin-aarch64", "turtles-linux-aarch64", "turtles-linux-x86_64", "turtles-windows-x86_64.exe"}),
+                frozenset({"mootant-darwin-aarch64", "mootant-linux-aarch64", "mootant-linux-x86_64", "mootant-windows-x86_64.exe"}),
             ),
             "missing",
         )
@@ -187,7 +187,7 @@ class ReleaseVersionTests(unittest.TestCase):
                     self._response(status, {"message": "API error"}),
                     1,
                     "v0.4.0",
-                    frozenset({"turtles-darwin-aarch64", "turtles-linux-aarch64", "turtles-linux-x86_64", "turtles-windows-x86_64.exe"}),
+                    frozenset({"mootant-darwin-aarch64", "mootant-linux-aarch64", "mootant-linux-x86_64", "mootant-windows-x86_64.exe"}),
                 )
 
     def test_api_transport_failure_without_status_fails_closed(self):
@@ -197,10 +197,10 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_by_tag_404_then_matching_draft_on_later_list_page_fails_closed(self):
         expected_assets = frozenset(
             {
-                "turtles-darwin-aarch64",
-                "turtles-linux-aarch64",
-                "turtles-linux-x86_64",
-                "turtles-windows-x86_64.exe",
+                "mootant-darwin-aarch64",
+                "mootant-linux-aarch64",
+                "mootant-linux-x86_64",
+                "mootant-windows-x86_64.exe",
             }
         )
         self.assertEqual(

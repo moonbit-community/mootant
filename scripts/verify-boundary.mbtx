@@ -9,7 +9,7 @@ import {
 
 ///|
 /// Validates the report produced by
-/// `turtles --dir fixtures/boundary --operators boundary`.
+/// `mootant --dir fixtures/boundary --operators boundary`.
 ///
 /// The fixture pins the observable contract of the opt-in boundary group:
 /// only the four equality-only comparison mutants are generated, they carry

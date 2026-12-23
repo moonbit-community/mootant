@@ -2,8 +2,8 @@
 
 - Status: closed (triaged 2026-10-02)
 - Previous record: P0/P1 implemented (2026-09-29); P2 tracked in [`20260930-pbt-survivor-analysis.md`](20260930-pbt-survivor-analysis.md)
-- Origin: user direction (2026-09-29), turtles baseline `76bfd78`
-- Affected area: `cmd/turtles/` (types, scanner, runner, report, config, main), `fixtures/`, `README.md`
+- Origin: user direction (2026-09-29), mootant baseline `76bfd78`
+- Affected area: `cmd/mootant/` (types, scanner, runner, report, config, main), `fixtures/`, `README.md`
 - References:
   - cargo-mutants concept: <https://github.com/sourcefrog/cargo-mutants>
   - MoonBit agent guide: <https://github.com/moonbitlang/skills/tree/master/skills/moonbit-agent-guide>
@@ -20,11 +20,11 @@ This file is kept as the design record. The P0/P1 scope and self-application
   `killed_by` / `kills_by_kind` / `property_only_kills`, `attribution:
   "unavailable"` fallback, baseline determinism guard, `fixtures/pbt`,
   `--iterate` preserving `killed_by`.
-- #19 — typed `body` operator group, `#turtles.skip` and `// turtles: skip`,
+- #19 — typed `body` operator group, `#mootant.skip` and `// mootant: skip`,
   `--operators`, `fixtures/body`.
 - #20 — counterexample → regression templates behind `--emit-regressions`.
 - #21 — per-mutant `visibility` and `score_public` / `score_private`.
-- #22 — core `@quickcheck` property tests for turtles itself.
+- #22 — core `@quickcheck` property tests for mootant itself.
 
 Deviations from the design below:
 
@@ -41,7 +41,7 @@ Deviations from the design below:
 - Visibility has a third `Test` bucket for mutants inside `test` blocks,
   excluded from both split scores. MoonBit rejects `priv fn`, so private code
   is exercised through default-visibility functions. For executable packages
-  such as `cmd/turtles` (no `pub` declarations) the public score is vacuous.
+  such as `cmd/mootant` (no `pub` declarations) the public score is vacuous.
 - `body` stays opt-in (not a default group).
 - Determinism guard: the design text below says both baseline runs happen in
   the reference workspace. As implemented (#18), both runs use the pristine
@@ -68,17 +68,17 @@ Keep the cargo-mutants concept, and specialise it for MoonBit along two axes:
 2. **Deep property-based testing (PBT) integration** — MoonBit ships first-party PBT
    (`moonbitlang/core/quickcheck` in the standard library, plus the extended
    `moonbitlang/quickcheck` driver / laws / FEAT module). Unlike Rust, where
-   cargo-mutants cannot assume any PBT framework, turtles can assume one and
+   cargo-mutants cannot assume any PBT framework, mootant can assume one and
    treat properties as first-class mutant killers, witnesses, and suggestions.
 
 ### cargo-mutants concepts to keep
 
-| cargo-mutants | turtles today | Keep / adapt |
+| cargo-mutants | mootant today | Keep / adapt |
 |---|---|---|
 | caught / missed / unviable / timeout | KILLED / SURVIVED / UNVIABLE / TIMEOUT | keep |
 | baseline run in a scratch copy | `validate_workspace` | keep |
 | function-body replacement by return type (`Default::default()`, `true`/`false`, `0`/`1`, `vec![]`, `None`, ...) — cargo-mutants' **primary** generator | not implemented (operator mutations only) | **add**, typed by MoonBit return type |
-| `#[mutants::skip]` | only `turtles.toml` include/exclude | **add** a MoonBit-native skip marker |
+| `#[mutants::skip]` | only `mootant.toml` include/exclude | **add** a MoonBit-native skip marker |
 | `--in-diff`, `--iterate`, `-j`, test-package selection | `--iterate`, `--jobs`, `--affected` (#15) | keep |
 | `mutants.out/{caught,missed,unviable,timeout}.txt`, per-mutant diffs | JSON report + diffs | keep; add kill attribution |
 | `cargo test` is the oracle | `moon test` is the oracle | keep, but make the oracle **structured** (below) |
@@ -96,7 +96,7 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
     "message":"@EXPECT_FAILED {\"loc\": {...}, \"expect\": \"3\", \"actual\": \"4\", ...}"}
    ```
 
-   So turtles can attribute each kill to a concrete test **and** distinguish a
+   So mootant can attribute each kill to a concrete test **and** distinguish a
    QuickCheck falsification (with shrunk counterexample) from a snapshot
    (`@EXPECT_FAILED`) failure without scraping human-readable output.
 2. `moonbitlang/core/quickcheck` is available from the standard library with no
@@ -104,7 +104,7 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
    deterministic by default. `moonbitlang/quickcheck` (`@qc.quick_check`,
    `quick_check_fn`, `forall`, `laws`, `feat`) also defaults to `seed = 37`,
    `max_success = 100`.
-3. An unknown attribute such as `#turtles.skip` on a top-level function is
+3. An unknown attribute such as `#mootant.skip` on a top-level function is
    accepted by `moon check` without a diagnostic. (Must be re-verified with
    `--deny-warn` and on each supported moon version before relying on it.)
 4. `moon test` supports `-p <pkg>`, `-i <index>` (single file), `--filter <glob>`
@@ -143,14 +143,14 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
 - G5 PBT-aware survivor guidance: property skeletons derived from signatures
   and `laws`, and (later) differential witnesses that prove a survivor is a real gap.
 - G6 Determinism guard for property tests.
-- G7 Self-application: turtles' own tests adopt QuickCheck where it is the right tool.
+- G7 Self-application: mootant's own tests adopt QuickCheck where it is the right tool.
 - Preserve current behaviour (verdicts, CLI, JSON fields) unless a flag opts in;
   new JSON fields are additive.
 
 ## Non-goals
 
-- Implementing a PBT framework inside turtles, or depending on `moonbitlang/quickcheck`
-  in user projects (turtles must work with core-only, extended, or no PBT).
+- Implementing a PBT framework inside mootant, or depending on `moonbitlang/quickcheck`
+  in user projects (mootant must work with core-only, extended, or no PBT).
 - Parsing QuickCheck's human-readable `message` beyond the documented
   `counterexample:` / `size:` / `shrinks:` lines; unknown formats fall back to
   "property failure, counterexample unavailable".
@@ -213,13 +213,13 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
 
   ```moonbit nocheck
   ///|
-  test "turtles regression mut-0012: prop idempotent @ counterexample 0" {
+  test "mootant regression mut-0012: prop idempotent @ counterexample 0" {
     // counterexample reported by `prop idempotent` against mut-0012
     // replace `input` with the shrunk value and assert the property body
   }
   ```
 
-  The snippet is a template (turtles cannot reliably reconstruct the property
+  The snippet is a template (mootant cannot reliably reconstruct the property
   body); its value is recording the exact shrunk input, test location and mutant
   diff next to each other. The report links it.
 
@@ -228,7 +228,7 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
 - New operator group `body` (opt-in in P1, considered for default later).
 - Target: top-level `fn` / `pub fn` / method bodies (one `///|` block each),
   excluding `test`, `async` functions, `extern`/FFI declarations, functions whose
-  body is already a single trivial literal, and `#turtles.skip` blocks.
+  body is already a single trivial literal, and `#mootant.skip` blocks.
 - Replacement values by declared return type (from the parser AST, no type inference):
 
   | Return type | Replacements |
@@ -250,8 +250,8 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
 
 ### P1 — MoonBit-native skip marker
 
-- Recognise `#turtles.skip` on a top-level block (verified accepted by the
-  compiler, see fact 3) and a `// turtles: skip` line comment inside a `///|`
+- Recognise `#mootant.skip` on a top-level block (verified accepted by the
+  compiler, see fact 3) and a `// mootant: skip` line comment inside a `///|`
   block as the fallback if the attribute ever becomes a warning. Both exclude
   every mutation inside that block. `--list` shows skipped block counts.
 
@@ -278,15 +278,15 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
     package → round-trip property
   - otherwise → a `@quickcheck.check` / `@qc.quick_check_fn` stub with the tuple
     of parameters (the tutorial's idiomatic multi-argument form)
-- Suggestions are files only; turtles never edits user tests.
+- Suggestions are files only; mootant never edits user tests.
 
 ### P2 — Differential witness for survivors (PBT-only capability)
 
 - For a surviving mutant in a top-level function `f` whose parameter types are
   Arbitrary and whose return type is `Eq + Debug`, generate *inside the
-  temporary workspace*: the original body as `f__turtles_orig`, the mutated `f`,
+  temporary workspace*: the original body as `f__mootant_orig`, the mutated `f`,
   and a white-box test
-  `@quickcheck.check(args => f(args) == f__turtles_orig(args))`.
+  `@quickcheck.check(args => f(args) == f__mootant_orig(args))`.
 - Outcome refinement (additive field `witness`):
   - falsified → `witness: <counterexample>`: proof that the mutant is observable
     and the suite has a real gap, with the concrete distinguishing input.
@@ -304,21 +304,21 @@ Probed with a scratch module (one property test, one snapshot test, a buggy `cla
 
 ### P0/P1 — Self-application (G7)
 
-- Add property tests to turtles itself where laws are natural, using core
+- Add property tests to mootant itself where laws are natural, using core
   `@quickcheck` first (no new dependency):
   - `source_byte_boundaries` / `source_byte_offset` monotonicity and bounds
   - `apply_mutation` on the identity replacement is a no-op; applying a mutation
     changes exactly the recorded byte range
   - `ProjectConfig::path_enabled` invariant under `\` → `/` normalisation
   - fingerprint stability for identical inputs
-- Re-run turtles on itself and record the property-only kill count in the PR.
+- Re-run mootant on itself and record the property-only kill count in the PR.
 
 ## Fixture design
 
 New `fixtures/pbt/` module:
 
 - `lib.mbt`: small pure functions (`clamp`, `abs_diff`, `rev_pair`, an
-  `encode`/`decode` pair) plus one `#turtles.skip` function.
+  `encode`/`decode` pair) plus one `#mootant.skip` function.
 - `lib_test.mbt`: one property per function (core `@quickcheck`), one snapshot test,
   one plain `assert_eq`.
 - `README.mbt.md`: one `mbt check` doc test.
@@ -336,11 +336,11 @@ New `fixtures/pbt/` module:
 - [x] Baseline determinism guard aborts with the unstable test names when outcomes differ.
 - [x] `regressions/<mutant-id>.mbt` generated for property kills (opt-in `--emit-regressions`) and listed in the report's `regressions` field.
 - [x] `body` operator group implements the return-type table; unsupported types are skipped, not UNVIABLE.
-- [x] `#turtles.skip` (and the comment fallback) excludes a block from discovery.
+- [x] `#mootant.skip` (and the comment fallback) excludes a block from discovery.
 - [x] Public/private split in the score.
 - [x] Existing fixtures (`basic`, `isolation`, `empty`, ...) produce byte-identical
       verdicts without new flags; JSON changes are additive only.
-- [x] turtles gains property tests for the listed invariants; self-run documented.
+- [x] mootant gains property tests for the listed invariants; self-run documented.
 - [x] README documents determinism, attribution, regressions, and skip marker ("Kill attribution and determinism", "Skipping blocks").
 - [x] P2 items (suggestions, differential witness, amplification) tracked in `20260930-pbt-survivor-analysis.md`.
 
@@ -362,10 +362,10 @@ moon -C fixtures/pbt test
 E2E:
 
 ```sh
-turtles --dir fixtures/pbt --list
-turtles --dir fixtures/pbt
-turtles --dir fixtures/pbt --operators body
-turtles --dir . --target native   # self-application
+mootant --dir fixtures/pbt --list
+mootant --dir fixtures/pbt
+mootant --dir fixtures/pbt --operators body
+mootant --dir . --target native   # self-application
 ```
 
 Checks: JSON `killed_by` kinds, counterexample strings, `regressions/` files,

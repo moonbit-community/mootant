@@ -1,4 +1,4 @@
-name = "f4ah6o/turtles_fixture_timeout"
+name = "moonbit-community/mootant_fixture_timeout"
 version = "0.1.0"
 
 import {

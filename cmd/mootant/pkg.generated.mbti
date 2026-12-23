@@ -1,0 +1,135 @@
+// Generated file, DON'T EDIT IT
+package "moonbit-community/mootant/cmd/mootant"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type AmplifyEdits
+
+type AmplifyVisitor
+
+#derive(Eq)
+type CommandResult
+
+type Config
+
+type DiffByteRange
+
+type DiffGitMetadata
+
+type DiffGitPaths
+
+type DiffHunk
+
+type DiffInputs
+
+type DiffNewLine
+
+type DiffSection
+
+type DiffSelection
+
+type DiffSourceLine
+
+type DirectTestCommand
+
+type DirectTestPlan
+
+type FnBodyVisitor
+
+type FnInfo
+
+type FnParamInfo
+
+type IsExprDetector
+
+#derive(@json.ToJson)
+type JsonDiffSelection
+
+#derive(@debug.Debug, @json.ToJson)
+type JsonKillCounts
+
+#derive(@json.ToJson)
+type JsonMutation
+
+#derive(@json.ToJson)
+type JsonReport
+
+#derive(@json.ToJson)
+type JsonSelection
+
+#derive(@json.ToJson)
+type JsonSummary
+
+#derive(@debug.Debug, @json.ToJson)
+type JsonVisibilitySummary
+
+#derive(@debug.Debug, @json.ToJson)
+type Kill
+
+type ManifestFile
+
+type ModuleIndex
+
+type MoonPlan
+
+type MutationResult
+
+#derive(Eq)
+type Outcome
+
+type PendingLine
+
+type PkgIndex
+
+type PlanBuilder
+
+type PriorReport
+
+type ProjectConfig
+
+type RewriteNode
+
+type RewriteNodeKind
+
+type SchemataCollectVisitor
+
+type SchemataEmitter
+
+type SchemataEntry
+
+type SchemataEnvImport
+
+type SchemataFileState
+
+type SchemataPkgRuntime
+
+type SchemataPlan
+
+type SchemataRewriteResult
+
+#derive(@json.ToJson)
+type SkippedFile
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+type TestKind
+
+type TestPlan
+
+#derive(Eq)
+type WitnessSkip
+
+type WitnessVerdict
+
+type WorkspaceManifest
+
+// Type aliases
+
+// Traits

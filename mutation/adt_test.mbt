@@ -73,7 +73,7 @@ test "adt skips ambiguous tags, isolated constructors, test blocks and discarded
     #|fn f(ok : Bool) -> X { match ok { true => A(1); false => B(true) } }
     #|fn g() -> Bool? { None }
     #|fn h(x : Bool) -> Option[Obj] { match x { true => Some(build()); false => None } }
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skipped(x : Bool) -> Bool? { match x { true => Some(x); false => None } }
     #|test { ignore(None) }
   let result = @mutation.scan("safe.mbt", text, enabled=g => g == Adt)

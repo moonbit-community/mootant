@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in, bounded source-exact MoonBit composition-helper verification.
 
-This companion CLI does not change turtles' native runtime score or schema.
+This companion CLI does not change mootant's native runtime score or schema.
 It supports exactly the reviewed three-helper official-export pilot, not an
 arbitrary command hook, a general prover, or a Kani-compatible safety model.
 """
@@ -52,7 +52,7 @@ TARGETS = (
     ("text/document.mbt", "fn utf16_scalar_width(", "utf16_scalar_width'vc"),
 )
 GOALS = {"preconditions_are_inhabited'vc", "range_preconditions_are_inhabited'vc", *(row[2] for row in TARGETS if row[2])}
-IGNORED = {".git", "_build", ".mooncakes", ".moon", ".turtles", "node_modules", "__pycache__"}
+IGNORED = {".git", "_build", ".mooncakes", ".moon", ".mootant", ".turtles", "node_modules", "__pycache__"}
 SEEDS = [1, 1777, 4242, 65535]
 
 
@@ -109,7 +109,7 @@ def artifact(directory, relative):
 
 def load_profile(path):
     obj = read_json(path)
-    expected = {"schema", "profile", "pilot_revision", "target", "runtime_packages", "max_mutants", "timeout_seconds", "turtles_sha256"}
+    expected = {"schema", "profile", "pilot_revision", "target", "runtime_packages", "max_mutants", "timeout_seconds", "mootant_sha256"}
     if type(obj) is not dict or set(obj) != expected or type(obj["schema"]) is not int or obj["schema"] != 1 or obj["profile"] != PROFILE:
         raise ValueError("unsupported verification profile/schema/keys")
     if type(obj["pilot_revision"]) is not str or obj["pilot_revision"] not in PILOTS:
@@ -119,8 +119,8 @@ def load_profile(path):
     for name, maximum in (("max_mutants", 64), ("timeout_seconds", 300)):
         if type(obj[name]) is not int or not 1 <= obj[name] <= maximum:
             raise ValueError(name + " is outside the bounded range")
-    if type(obj["turtles_sha256"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", obj["turtles_sha256"]):
-        raise ValueError("profile needs the reviewed turtles executable SHA-256")
+    if type(obj["mootant_sha256"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", obj["mootant_sha256"]):
+        raise ValueError("profile needs the reviewed mootant executable SHA-256")
     return obj
 
 
@@ -206,7 +206,7 @@ def brace_end(data, opening):
 def active_code(data):
     """Preserve byte coordinates while removing comments/string contents.
 
-    This is only an extraction rejection guard; official Moon/turtles parsing
+    This is only an extraction rejection guard; official Moon/mootant parsing
     still validates every accepted program. Unknown prefixes fail closed.
     """
     masked = bytearray(data)
@@ -409,7 +409,7 @@ def load_producer(root, pilot_revision="e58e2e2"):
     path = artifact(root, PRODUCER)
     if pilot_revision not in PILOTS or sha(path) != PILOTS[pilot_revision]["producer_sha256"]:
         raise ValueError("proof producer differs from the explicitly reviewed revision/layout pair")
-    spec = importlib.util.spec_from_file_location("turtles_reviewed_proof_producer", path)
+    spec = importlib.util.spec_from_file_location("mootant_reviewed_proof_producer", path)
     module = importlib.util.module_from_spec(spec)
     old = sys.dont_write_bytecode
     try:
@@ -539,7 +539,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, required=True)
     parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("--turtles-bin", type=Path, required=True)
+    parser.add_argument("--mootant-bin", type=Path, required=True)
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--moon-home", type=Path, required=True)
     parser.add_argument("--why3", type=Path, required=True)
@@ -575,9 +575,9 @@ def execute(args):
             handlers[signum] = signal.signal(signum, interrupted)
         profile = load_profile(args.profile)
         pilot = PILOTS[profile["pilot_revision"]]
-        binary, why3, solver = (p.resolve(strict=True) for p in (args.turtles_bin, args.why3, args.solver))
-        if sha(binary) != profile["turtles_sha256"]:
-            raise ValueError("turtles executable differs from profile pin")
+        binary, why3, solver = (p.resolve(strict=True) for p in (args.mootant_bin, args.why3, args.solver))
+        if sha(binary) != profile["mootant_sha256"]:
+            raise ValueError("mootant executable differs from profile pin")
         producer = load_producer(root, profile["pilot_revision"])
         template = root / pilot["template"]
         for name, expected in FIXED.items():
@@ -606,7 +606,7 @@ def execute(args):
                 raise ValueError("cannot bind original production commit/tree")
             origin[name] = text[0]
         result["identity"] = {"profile_sha256": sha(args.profile), "adapter_sha256": sha(Path(__file__)),
-                              "turtles_sha256": sha(binary), "producer_sha256": sha(root / PRODUCER),
+                              "mootant_sha256": sha(binary), "producer_sha256": sha(root / PRODUCER),
                               "pilot_revision": profile["pilot_revision"], "proof_fixture_path": pilot["template"],
                               "fixed_inputs": FIXED, "fixed_contracts_sha256": contracts_hash,
                               "lock_sha256": sha(template / "proof-toolchain.lock.json"), "tools": toolchain,
@@ -620,7 +620,7 @@ def execute(args):
         copy_source(root, source)
         git_env = {**{key: value for key, value in env.items() if not key.startswith("GIT_")}, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         for index, command in enumerate((["git", "init"], ["git", "add", "."],
-                ["git", "-c", "user.name=turtles verification", "-c", "user.email=turtles@local.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "isolated verification source snapshot"])):
+                ["git", "-c", "user.name=mootant verification", "-c", "user.email=mootant@local.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "isolated verification source snapshot"])):
             attempt = run(command, source, git_env, out / f"snapshot-git-{index}.log", timeout)
             if attempt["exit_code"] != 0 or attempt["timed_out"]:
                 raise ValueError("cannot establish isolated source snapshot")
@@ -710,30 +710,28 @@ def execute(args):
         (helper / "moon.pkg").write_text('import { "moonbitlang/core/quickcheck", } for "wbtest"\n')
         shutil.copyfile(template / "boundary_wbtest.mbt", helper / "boundary_wbtest.mbt")
         (helper / "model_pbt_wbtest.mbt").write_text(MODEL_PBT)
-        (helper / "turtles.toml").write_text('include = ["implementation.mbt"]\noperators = ["comparison", "boolean", "arithmetic", "literal", "condition"]\n')
-        discovery_run = run([str(binary), "--dir", str(helper), "--target", "native", "--list"], helper, env, out / "helper-discovery.log", timeout)
-        discovery_text = (out / "helper-discovery.log").read_text()
-        inventory_count = re.findall(r"^Found (\d+) mutation\(s\)\.$", discovery_text, re.MULTILINE)
-        if discovery_run["timed_out"] or discovery_run["exit_code"] != 0 or len(inventory_count) != 1 or not 1 <= int(inventory_count[0]) <= profile["max_mutants"] or "Skipped " in discovery_text or "target-inactive:" in discovery_text:
-            raise ValueError("discovery must be nonempty, complete, active, and within max_mutants before execution")
-        discovery_rows = re.findall(r"^(implementation\.mbt):(\d+):(\d+): (.*?) -> (.*?) \[(public|private)\]$", discovery_text, re.MULTILINE)
-        if len(discovery_rows) != int(inventory_count[0]) or len(set(discovery_rows)) != len(discovery_rows):
-            raise ValueError("discovery inventory contains unsupported multiline/duplicate candidate entries")
+        (helper / "mootant.toml").write_text('include = ["implementation.mbt"]\noperators = ["comparison", "boolean", "arithmetic", "literal", "condition"]\n')
+        plan_path = out / "helper-discovery.json"
+        discovery_run = run([str(binary), "--dir", str(helper), "--target", "native", "--list",
+                             "--json", str(plan_path)], helper, env, out / "helper-discovery.log", timeout)
+        if discovery_run["timed_out"] or discovery_run["exit_code"] != 0:
+            raise ValueError("helper discovery failed")
+        plan = read_json(plan_path)
+        discovery_rows = audit_mootant_plan(plan, helper, profile["max_mutants"])
         result["coverage"]["discovered_mutants"] = len(discovery_rows)
         result["coverage"]["discovery_inventory"] = discovery_rows
         result["coverage"]["discovery_log_sha256"] = sha(out / "helper-discovery.log")
+        result["coverage"]["discovery_plan_sha256"] = sha(plan_path)
         write_json(out / "verification-report.json", result)
         report_path = out / "helper-runtime-report.json"
-        turtle_command = [str(binary), "--dir", str(helper), "--target", "native", "--jobs", "1", "--timeout", str(timeout),
+        mootant_command = [str(binary), "--dir", str(helper), "--target", "native", "--jobs", "1", "--timeout", str(timeout),
                           "--fail-under", "0", "--emit-regressions", "--json", str(report_path), "--output-dir", str(out / "helper-runtime-artifacts")]
-        turtle_run = run(turtle_command, helper, env, out / "helper-turtles.log", timeout * (profile["max_mutants"] * 2 + 20))
-        if turtle_run["exit_code"] != 0 or turtle_run["timed_out"]:
+        mootant_run = run(mootant_command, helper, env, out / "helper-mootant.log", timeout * (profile["max_mutants"] * 2 + 20))
+        if mootant_run["exit_code"] != 0 or mootant_run["timed_out"]:
             raise ValueError("helper mutation discovery/runtime oracle failed")
         raw = read_json(report_path)
-        rows = audit_turtles(raw, helper, extracted, profile["max_mutants"])
-        if len(rows) != int(inventory_count[0]):
-            raise ValueError("runtime campaign differs from fresh discovery inventory")
-        if [(r["path"], str(r["line"]), str(r["column"]), r["original"], r["replacement"], r["visibility"]) for r in rows] != discovery_rows:
+        rows = audit_mootant(raw, helper, extracted, profile["max_mutants"])
+        if [mutation_record(row) for row in rows] != discovery_rows:
             raise ValueError("runtime mutation identities differ from fresh discovery")
         write_json(out / "discovered-mutants.json", rows)
         result["coverage"].update(inventory_complete=True, inventory="discovered-mutants.json", inventory_sha256=sha(out / "discovered-mutants.json"),
@@ -881,7 +879,7 @@ def regression_replay(candidate, row, source, campaign, moon, env, profile):
     if any(not -2147483648 <= value <= 2147483647 for value in values):
         return {"status": "unsupported", "reason": "shrunk tuple outside signed Int model"}
     start, end = sorted(value & 0x7FFFFFFF for value in values)
-    test_name = "turtles deterministic shrunk range regression"
+    test_name = "mootant deterministic shrunk range regression"
     code = f'///|\ntest "{test_name}" {{\n  assert_eq(({{ start: {start}, end: {end} }} : TextRange).length(), {end - start})\n}}\n'
     (campaign / "counterexample_regression.mbt").write_text(code)
     result = {"status": "checking", "origin": "independent helper-model QuickCheck shrunk witness", "raw_input": witnesses[0],
@@ -899,24 +897,60 @@ def regression_replay(candidate, row, source, campaign, moon, env, profile):
             if data[mapped["offset"]:mapped["end"]] != mapped["original"].encode():
                 raise ValueError("regression remutation source mismatch")
             path.write_bytes(data[:mapped["offset"]] + mapped["replacement"].encode() + data[mapped["end"]:])
-        (checkout / "text/turtles_counterexample_regression_wbtest.mbt").write_text(code)
+        (checkout / "text/mootant_counterexample_regression_wbtest.mbt").write_text(code)
         tested = runtime(moon, checkout, env, out, profile["target"], profile["runtime_packages"], profile["timeout_seconds"])
         result[name] = tested
-    if result["regression-pristine"]["outcome"] != "SURVIVED" or result["regression-remutated"]["outcome"] != "KILLED" or not any(kill["test_name"] == test_name and kill["filename"] == "turtles_counterexample_regression_wbtest.mbt" for kill in result["regression-remutated"]["killed_by"]):
+    if result["regression-pristine"]["outcome"] != "SURVIVED" or result["regression-remutated"]["outcome"] != "KILLED" or not any(kill["test_name"] == test_name and kill["filename"] == "mootant_counterexample_regression_wbtest.mbt" for kill in result["regression-remutated"]["killed_by"]):
         raise ValueError("deterministic regression/re-mutation replay did not establish its exact assertion control")
     result["status"] = "replayed"
     return result
 
 
-def audit_turtles(report, helper, extracted, maximum):
-    if type(report) is not dict or type(report.get("schema")) is not int or report["schema"] != 3 or report.get("turtles_version") != "0.4.0" or report.get("module") != str(helper) or report.get("target") != "native" or report.get("test_scope") != "module" or report.get("skipped_files") != [] or type(report.get("inactive_mutants")) is not int or report["inactive_mutants"] != 0 or report.get("inactive_files") != []:
-        raise ValueError("requires a fresh exact schema-3 native helper campaign without skips")
+def mutation_record(row):
+    keys = ("id", "path", "line", "column", "offset", "end", "original", "replacement", "group", "visibility")
+    if type(row) is not dict or any(key not in row for key in keys):
+        raise ValueError("missing fields in helper mutation")
+    return {key: row[key] for key in keys}
+
+
+def check_helper_scope(document, helper, execution, maximum):
+    if (type(document) is not dict or document.get("execution") != execution
+            or document.get("module") != str(helper) or document.get("target") != "native"
+            or document.get("skipped_files") != [] or document.get("inactive_files") != []):
+        raise ValueError("expected a complete native helper campaign without skips")
+    rows = document.get("mutants")
+    if type(rows) is not list or not 1 <= len(rows) <= maximum:
+        raise ValueError("empty or unbounded helper mutant inventory")
+    scope = document.get("selection")
+    expected = {"version": 1, "discovered": len(rows), "selected": len(rows),
+                "classified": len(rows) if execution == "completed" else 0,
+                "diff_excluded": 0, "shard_excluded": 0, "target_inactive": 0}
+    if (type(scope) is not dict or scope.get("scope") != "configured"
+            or any(type(scope.get(k)) is not int or scope[k] != v for k, v in expected.items())
+            or scope.get("diff") is not None or scope.get("shard") is not None):
+        raise ValueError("incomplete or filtered mootant selection")
+    return rows
+
+
+def audit_mootant_plan(plan, helper, maximum):
+    rows = check_helper_scope(plan, helper, "listed", maximum)
+    records = [mutation_record(row) for row in rows]
+    if (plan.get("skipped_blocks") != [] or any(row["path"] != "implementation.mbt"
+            or row["visibility"] not in ("public", "private") or type(row["id"]) is not str
+            for row in records) or len({r["id"] for r in records}) != len(rows)):
+        raise ValueError("invalid helper discovery inventory")
+    return records
+
+
+def audit_mootant(report, helper, extracted, maximum):
+    rows = check_helper_scope(report, helper, "completed", maximum)
+    if (type(report.get("schema")) is not int or report["schema"] != 4
+            or report.get("mootant_version") != "0.6.0" or report.get("test_scope") != "module"
+            or type(report.get("inactive_mutants")) is not int or report["inactive_mutants"] != 0):
+        raise ValueError("requires a fresh mootant 0.6.0 schema-4 native helper campaign")
     expected_files = {p.name: fnv(p.read_bytes()) for p in helper.iterdir() if p.is_file()}
     if report.get("files") != expected_files or (helper / "implementation.mbt").read_bytes() != extracted:
         raise ValueError("helper campaign source/tests/configuration binding changed")
-    rows = report.get("mutants")
-    if type(rows) is not list or not 1 <= len(rows) <= maximum:
-        raise ValueError("empty or unbounded helper mutant inventory")
     identities = set()
     counts = Counter()
     for row in rows:

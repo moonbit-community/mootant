@@ -66,7 +66,7 @@ pub fn odd_to_zero(n : Int) -> Int {
 ///|
 /// Pre-existing user symbol shaped like the witness helper name — the
 /// harness must still produce a witness under its own identifier.
-pub fn halved__turtles_orig(x : Int) -> Int {
+pub fn halved__mootant_orig(x : Int) -> Int {
   x / 2
 }
 
@@ -105,6 +105,6 @@ pub fn plus_zero(x : Int) -> Int {
 /// Collides with the witness helper's first candidate name for `halved`'s
 /// surviving mutant (m-9244b2daa5e3b90c): the harness must retry its own
 /// identifier suffix and still produce a witness — never UNVIABLE.
-pub fn halved__turtles_orig__mut9244b2daa5e3b90c(x : Int) -> Int {
+pub fn halved__mootant_orig__mut9244b2daa5e3b90c(x : Int) -> Int {
   x + 1
 }

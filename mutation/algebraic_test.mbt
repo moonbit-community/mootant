@@ -39,7 +39,7 @@ test "algebraic rejects ambiguous arity, mismatched types and unsupported bodies
     #|fn no_ret(x : Int) { ignore(x) }
     #|async fn delayed(x : Int) -> Int { x + 1 }
     #|fn risky(x : Int) -> Int raise { x + 1 }
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skipped(x : Int) -> Int { x + 1 }
     #|test { ignore(1) }
   let result = @mutation.scan("skip.mbt", source, enabled=g => g == Algebraic)

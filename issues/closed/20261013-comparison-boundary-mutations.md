@@ -15,13 +15,13 @@ Type: implementation
 
 ## 背景
 
-調査基点は turtles 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
+調査基点は upstream 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
 PR #41 の初期HEAD `6dffe4e07822910e48b441cfc4359508104245f2` でも実装は同一。
 
 - [scanner.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/scanner.mbt): `operator_specs`、`record_operator`、`record`、重複抑止。
 - [types.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/types.mbt): グループ変換、`ProjectConfig::operator_enabled`。
-- [scanner_wbtest.mbt](../../cmd/turtles/scanner_wbtest.mbt)、[config_wbtest.mbt](../../cmd/turtles/config_wbtest.mbt): 既存の候補生成・既定値テスト。
-- [cargo-mutants 25.1.0](https://mutants.rs/changelog.html): `< -> <=` と `> -> >=` の導入が参考。本仕様の逆方向2種は turtles 側の追加判断。
+- [scanner_wbtest.mbt](../../cmd/mootant/scanner_wbtest.mbt)、[config_wbtest.mbt](../../cmd/mootant/config_wbtest.mbt): 既存の候補生成・既定値テスト。
+- [cargo-mutants 25.1.0](https://mutants.rs/changelog.html): `< -> <=` と `> -> >=` の導入が参考。本仕様の逆方向2種は mootant 側の追加判断。
 
 ## 問題
 
@@ -53,7 +53,7 @@ PR #41 の初期HEAD `6dffe4e07822910e48b441cfc4359508104245f2` でも実装は�
 | `<=` | `<` | `boundary` |
 | `>=` | `>` | `boundary` |
 
-`--operators boundary` と `turtles.toml` の `operators = ["boundary"]` を受理する。
+`--operators boundary` と `mootant.toml` の `operators = ["boundary"]` を受理する。
 初版の新しい綴りは `boundary` のみ。既存aliasは維持する。
 CLI指定はTOMLの演算子リスト全体を置換し、両者を暗黙にマージしない。
 未指定時は Comparison / Boolean / Arithmetic / Literal / Condition だけを有効にし、
@@ -61,8 +61,8 @@ Body / Boundary は無効とする。既存の明示的な空リストの意味�
 
 ```sh
 # 実装後の利用例。現時点の実行結果ではない。
-turtles --dir . --operators boundary --list
-turtles --dir . --operators comparison,boundary --target native
+mootant --dir . --operators boundary --list
+mootant --dir . --operators comparison,boundary --target native
 ```
 
 ### 生成と互換性
@@ -83,12 +83,12 @@ turtles --dir . --operators comparison,boundary --target native
 
 ### 実装箇所・移行
 
-`cmd/turtles/{scanner,types,config}.mbt` と対応する `*_wbtest.mbt`、CLI説明を変更する。
+`cmd/mootant/{scanner,types,config}.mbt` と対応する `*_wbtest.mbt`、CLI説明を変更する。
 `main.mbt` のCLI/TOML優先順位は維持する。parser型をrunnerへ公開せず、lexical fallbackを追加しない。
 新規E2E fixture は `fixtures/boundary/`、実行用 `.mbtx` は `scripts/verify-boundary.mbtx` とする。
 
 この機能単独では report schema 3 の形を変更しない。別タスクでschema 4に移行済みなら4を維持する。
-リリース時は通常の版更新を行い、`--iterate` の turtles/moon version、target、全入力fingerprint、
+リリース時は通常の版更新を行い、`--iterate` の mootant/moon version、target、全入力fingerprint、
 mutant identity の照合を維持する。SURVIVED / TIMEOUT / amplification由来KILLEDは再利用しない。
 
 ## 受け入れ条件
@@ -151,9 +151,9 @@ branch `feat/comparison-boundary-mutations`、基点 `ce66494`（v0.4.7）。
 
 | ファイル | 変更 |
 | --- | --- |
-| `cmd/turtles/types.mbt` | `OperatorGroup::Boundary`、`"boundary"` の解析（別名なし）、`operator_group_name`、`operator_group_default_enabled` による既定集合の明示化（`None => group != Body` を廃止） |
-| `cmd/turtles/scanner.mbt` | `operator_specs()` 末尾へ境界値4件を追加（既存14件の順序は不変）、`record_operator` の `break` を削除して一対多生成へ |
-| `cmd/turtles/config.mbt` | `--operators` のhelpを `body and boundary are opt-in` に更新 |
+| `cmd/mootant/types.mbt` | `OperatorGroup::Boundary`、`"boundary"` の解析（別名なし）、`operator_group_name`、`operator_group_default_enabled` による既定集合の明示化（`None => group != Body` を廃止） |
+| `cmd/mootant/scanner.mbt` | `operator_specs()` 末尾へ境界値4件を追加（既存14件の順序は不変）、`record_operator` の `break` を削除して一対多生成へ |
+| `cmd/mootant/config.mbt` | `--operators` のhelpを `body and boundary are opt-in` に更新 |
 | `fixtures/boundary/` | `below`/`above`（前後値のみ検証）と `at_most`/`at_least`（等値を検証） |
 | `scripts/verify-boundary.mbtx` | 境界値レポートの検証と、その自己テスト |
 | `.github/workflows/ci.yml` | fixture baseline、既定/boundary/comparison+boundary の3実行、validator |
@@ -199,4 +199,4 @@ validatorは `group` を `comparison` に改変したレポートを終了1で�
 ### 未完了
 
 - CI（GitHub Actions）での実行結果はローカルcommit時点では未取得。PRのチェックで確認する。
-- バージョン更新はリリース手順で行う（この変更では `moon.mod` / `turtles_version` を0.4.7のまま維持）。
+- バージョン更新はリリース手順で行う（この変更では `moon.mod` / `mootant_version` を0.4.7のまま維持）。

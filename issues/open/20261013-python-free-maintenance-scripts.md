@@ -1,17 +1,15 @@
 # Migrate contributor-only Python tools to MoonBit where parity is provable
 
 - Priority: P2 for routine test harnesses; P3 for experimental proof tooling
-- Scope: developer/CI scripts only, not the installed turtles CLI
+- Scope: developer/CI scripts only, not the installed mootant CLI
 - Status: open; `scripts/self_report.mbtx` is the first small port
 
 ## Context
 
-The released CLI is already a native MoonBit executable. Its dependencies do not
-include Python and it does not need a turtles source checkout.
-`moon install f4ah6o/turtles/cmd/turtles@0.4.7` provides the supported consumer UX.
-Version 0.4.7 is published on Mooncakes and fixes the obsolete dependency
-manifest in 0.4.6. CI covers both registry installation and native release
-assets on Linux, macOS Apple Silicon, and Windows without a turtles checkout.
+The native CLI runs without Python. After the community release, users can
+install it with `moon install moonbit-community/mootant/cmd/mootant@0.6.0`.
+The release workflow exercises both registry installation and native assets
+on Linux, macOS Apple Silicon and Windows without a source checkout.
 
 The remaining Python files are **not** runtime dependencies. Removing them can
 reduce contributor-toolchain diversity, but rewriting them is **not** required
@@ -42,7 +40,7 @@ for a portable, clone-free CLI. Avoid a risky bulk translation.
 ## Acceptance criteria
 
 - A published native release executable runs from an unrelated directory
-  with Python commands blocked and without checking out turtles.
+  with Python commands blocked and without checking out mootant.
 - A separately published, updated Mooncakes package resolves all its
   dependencies under the current MoonBit toolchain before claiming registry
   install compatibility; do not equate a working native asset with a working

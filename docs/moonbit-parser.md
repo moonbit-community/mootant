@@ -2,7 +2,7 @@
 
 ## Status
 
-`turtles` is now implemented entirely in MoonBit, and production candidate discovery uses the pinned `moonbitlang/parser@0.4.9` AST. AST diagnostics are surfaced as errors; discovery never silently falls back to lexical scanning.
+`mootant` is now implemented entirely in MoonBit, and production candidate discovery uses the pinned `moonbitlang/parser@0.4.9` AST. AST diagnostics are surfaced as errors; discovery never silently falls back to lexical scanning.
 
 The official `moonbitlang/parser` module exposes:
 
@@ -16,9 +16,9 @@ This is enough structure for the syntax-aware mutation discovery implemented in 
 
 ## Stability constraint
 
-The parser repository explicitly describes the module as highly experimental and unstable. That remains the main integration risk even though turtles and the parser now share the same implementation language.
+The parser repository explicitly describes the module as highly experimental and unstable. That remains the main integration risk even though mootant and the parser now share the same implementation language.
 
-The parser dependency is pinned. `internal/source` owns parsing and position conversion for discovery, schemata, survivor indexing, and property amplification. Those visitors inspect the AST for different purposes. The runner consumes turtles-owned `Mutation` values.
+The parser dependency is pinned. `internal/source` owns parsing and position conversion for discovery, schemata, survivor indexing, and property amplification. Those visitors inspect the AST for different purposes. The runner consumes mootant-owned `Mutation` values.
 
 ## MoonBit boundary
 
@@ -30,7 +30,7 @@ edits, and optional analysis skips unsupported input.
 The mutation scanner returns byte-addressed edits and records declaration
 visibility. `mutation/types.mbt` defines the current edit fields.
 
-To use the pure scanner, import `"f4ah6o/turtles/mutation"` in `moon.pkg`.
+To use the pure scanner, import `"moonbit-community/mootant/mutation"` in `moon.pkg`.
 Pass a logical path and source text. The optional predicate selects the
 operator groups. Omitting it selects the CLI defaults.
 

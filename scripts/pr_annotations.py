@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert an attested turtles schema-4 diff report to offline annotations."""
+"""Convert an attested mootant schema-4 diff report to offline annotations."""
 
 import argparse
 from collections import Counter
@@ -238,7 +238,7 @@ def verify_report(report, manifest):
     require("target" in report, "missing report target")
     for name in ("run_id", "module", "target", "test_scope"):
         require(report.get(name) == manifest[name], f"mismatched {name}")
-    text_value(report.get("turtles_version"), "turtles version")
+    text_value(report.get("mootant_version"), "mootant version")
     if "moon_version" in report:
         text_value(report["moon_version"], "Moon version")
     files = fingerprints(report.get("files"))
@@ -287,7 +287,7 @@ def annotations(raw, manifest, cap):
             "start_line": row["line"],
             "end_line": row["line"],
             "annotation_level": "warning",
-            "title": f"Turtles {row['outcome']}",
+            "title": f"Mootant {row['outcome']}",
             "message": ATTENTION[row["outcome"]],
             "mutant_id": row["id"],
             "evidence": {key: row[key] for key in ("outcome", "group", "original", "replacement")},

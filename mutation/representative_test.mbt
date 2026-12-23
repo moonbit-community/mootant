@@ -164,7 +164,7 @@ test "representative skips scalar copies, non-equality branches and shadowed arg
     #|fn different(x : Key, y : Key) { if x != y { x } else { y } }
     #|fn hidden(x : Key, y : Key) { let x = another(); if x == y { x } else { y } }
     #|fn wrong_slot(x : Key, y : Key) { if x == y { (0, x) } else { (1, y) } }
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skip(x : Key, y : Key) { if x == y { x } else { y } }
   let result = @mutation.scan("skip.mbt", source, enabled=g => {
     g == Representative

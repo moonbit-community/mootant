@@ -15,12 +15,12 @@ VERSION = re.compile(
 HTTP_STATUS = re.compile(r"HTTP/\S+ (?P<status>[0-9]{3})(?: .*)?")
 SHA256_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 EXPECTED_RELEASE_ASSETS = {
-    "turtles": frozenset(
+    "mootant": frozenset(
         {
-            "turtles-darwin-aarch64",
-            "turtles-linux-aarch64",
-            "turtles-linux-x86_64",
-            "turtles-windows-x86_64.exe",
+            "mootant-darwin-aarch64",
+            "mootant-linux-aarch64",
+            "mootant-linux-x86_64",
+            "mootant-windows-x86_64.exe",
         }
     ),
 }
@@ -42,7 +42,7 @@ def validate_cli_version(root: Path, kind: str, version: tuple[int, int, int]) -
     value = ".".join(str(n) for n in version)
     markers = {
         "moon-binstall": ("installer.mbt", f'println("moon-binstall {value}")'),
-        "turtles": ("cmd/turtles/config.mbt", f'let turtles_version : String = "{value}"'),
+        "mootant": ("cmd/mootant/config.mbt", f'let mootant_version : String = "{value}"'),
     }
     if kind not in markers:
         return
@@ -258,7 +258,7 @@ def main() -> int:
         ),
     )
     parser.add_argument("--root", type=Path, default=Path("."))
-    parser.add_argument("--kind", choices=("moon-binstall", "turtles", "hotpath", "dsh"), required=True)
+    parser.add_argument("--kind", choices=("moon-binstall", "mootant", "hotpath", "dsh"), required=True)
     parser.add_argument("--tag")
     parser.add_argument("--previous-file", type=Path)
     parser.add_argument("--response-file", type=Path)

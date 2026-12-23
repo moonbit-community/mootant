@@ -107,7 +107,7 @@ def wait_for_pid_exit(pid: int, label: str) -> None:
 
 def verify_signal_cancellation(executable: Path, environment: dict[str, str]) -> None:
     """Run the hidden entry directly so its exact PID owns the signal test."""
-    with tempfile.TemporaryDirectory(prefix="turtles-darwin-cancel-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mootant-darwin-cancel-") as temp:
         work = Path(temp)
         fake_bin = work / "bin"
         fake_bin.mkdir()
@@ -127,7 +127,7 @@ def verify_signal_cancellation(executable: Path, environment: dict[str, str]) ->
         supervisor = subprocess.Popen(
             [
                 str(executable),
-                "--__turtles_darwin_timeout_supervisor",
+                "--__mootant_darwin_timeout_supervisor",
                 "30000",
                 "--",
                 "moon",
@@ -208,7 +208,7 @@ def main() -> None:
         [
             moon,
             "test",
-            "cmd/turtles/runner_wbtest.mbt",
+            "cmd/mootant/runner_wbtest.mbt",
             "--target",
             "native",
             "--filter",
@@ -220,12 +220,12 @@ def main() -> None:
     )
     assert_success(test_result, "no-timeout runner test-driver integration")
 
-    test_driver = ROOT / "_build" / "native" / "debug" / "test" / "cmd" / "turtles" / "turtles.whitebox_test.exe"
+    test_driver = ROOT / "_build" / "native" / "debug" / "test" / "cmd" / "mootant" / "mootant.whitebox_test.exe"
     if not test_driver.is_file():
-        raise SystemExit(f"native turtles whitebox test driver not found at {test_driver}")
+        raise SystemExit(f"native mootant whitebox test driver not found at {test_driver}")
     driver_command = [
         str(test_driver),
-        "--__turtles_darwin_timeout_supervisor",
+        "--__mootant_darwin_timeout_supervisor",
         "3000",
         "--",
         "moon",
@@ -238,7 +238,7 @@ def main() -> None:
     invalid_result = run(
         [
             str(test_driver),
-            "--__turtles_darwin_timeout_supervisor",
+            "--__mootant_darwin_timeout_supervisor",
             "0",
             "--",
             "moon",
@@ -254,7 +254,7 @@ def main() -> None:
             f"stdout:\n{invalid_result.stdout}\nstderr:\n{invalid_result.stderr}"
         )
 
-    with tempfile.TemporaryDirectory(prefix="turtles-darwin-timeout-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mootant-darwin-timeout-") as temp:
         work = Path(temp)
         helper = work / "persistent_child.py"
         helper.write_text(
@@ -280,13 +280,13 @@ if len(sys.argv) == 4 and sys.argv[1] == '--persistent-child':
             assert_success(result, f"timeout fixture moon {subcommand}")
 
         ready = work / "child.ready"
-        token = f"turtles-{uuid.uuid4().hex}"
+        token = f"mootant-{uuid.uuid4().hex}"
         environment.update(
             {
-                "TURTLES_TIMEOUT_HELPER": python,
-                "TURTLES_TIMEOUT_HELPER_SCRIPT": str(helper),
-                "TURTLES_TIMEOUT_HELPER_TOKEN": token,
-                "TURTLES_TIMEOUT_HELPER_READY": str(ready),
+                "MOOTANT_TIMEOUT_HELPER": python,
+                "MOOTANT_TIMEOUT_HELPER_SCRIPT": str(helper),
+                "MOOTANT_TIMEOUT_HELPER_TOKEN": token,
+                "MOOTANT_TIMEOUT_HELPER_READY": str(ready),
             }
         )
         report = work / "timeout-report.json"
@@ -294,7 +294,7 @@ if len(sys.argv) == 4 and sys.argv[1] == '--persistent-child':
         command = [
             moon,
             "run",
-            "cmd/turtles",
+            "cmd/mootant",
             "--",
             "--dir",
             str(ROOT / "fixtures" / "timeout"),
@@ -343,10 +343,10 @@ if len(sys.argv) == 4 and sys.argv[1] == '--persistent-child':
                 if row and not row.split(None, 1)[0].startswith("Z") and token in row:
                     os.kill(child_pid, 9)
         build = run([moon, "build", "--target", "native"], env=environment, cwd=ROOT)
-        assert_success(build, "native turtles build for signal smoke test")
-        executable = ROOT / "_build" / "native" / "debug" / "build" / "cmd" / "turtles" / "turtles.exe"
+        assert_success(build, "native mootant build for signal smoke test")
+        executable = ROOT / "_build" / "native" / "debug" / "build" / "cmd" / "mootant" / "mootant.exe"
         if not executable.is_file():
-            raise SystemExit(f"native turtles executable not found at {executable}")
+            raise SystemExit(f"native mootant executable not found at {executable}")
         verify_signal_cancellation(executable, environment)
 
 

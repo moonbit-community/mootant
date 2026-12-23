@@ -4,7 +4,7 @@
 - Previous record: implemented
 - GitHub issue: #7
 - Origin: PR #3 review + current codebase review
-- Affected area: `cmd/turtles/fs_ops.mbt`, `cmd/turtles/runner.mbt`, baseline/setup flow
+- Affected area: `cmd/mootant/fs_ops.mbt`, `cmd/mootant/runner.mbt`, baseline/setup flow
 
 ## Problem
 

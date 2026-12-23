@@ -49,7 +49,7 @@ priv struct AstCandidateVisitor {
   specs : Array[OpSpec]
   enabled : (OperatorGroup) -> Bool
   seen : Map[(Int32, Int32, String), Unit]
-  /// impl start offsets (scalar) excluded by a turtles skip marker
+  /// impl start offsets (scalar) excluded by a mootant skip marker
   skipped_starts : Map[Int32, Bool]
   skipped_blocks : Array[SkippedBlock]
   /// trait name -> method name -> (declared return type, is async):
@@ -315,14 +315,14 @@ fn impl_visibility(impl_ : @syntax.Impl) -> MutantVisibility {
 }
 
 ///|
-fn is_turtles_skip_attr(raw : String) -> Bool {
-  raw.trim().to_owned() == "#turtles.skip"
+fn is_mootant_skip_attr(raw : String) -> Bool {
+  raw.trim().to_owned() == "#mootant.skip"
 }
 
 ///|
 fn attrs_have_skip(attrs : @list.List[@attribute.Attribute]) -> Bool {
   for attr in attrs {
-    if is_turtles_skip_attr(attr.raw) {
+    if is_mootant_skip_attr(attr.raw) {
       return true
     }
   }
@@ -330,7 +330,7 @@ fn attrs_have_skip(attrs : @list.List[@attribute.Attribute]) -> Bool {
 }
 
 ///|
-/// Does this impl carry the `#turtles.skip` attribute? Attribute-bearing
+/// Does this impl carry the `#mootant.skip` attribute? Attribute-bearing
 /// variants are checked directly; `TopExpr`/`TopImport` cannot carry one.
 fn impl_has_skip_attr(impl_ : @syntax.Impl) -> Bool {
   match impl_ {
@@ -350,15 +350,15 @@ fn impl_has_skip_attr(impl_ : @syntax.Impl) -> Bool {
 
 ///|
 /// A line comment is a skip marker when its text after `//` is exactly
-/// `turtles: skip` — trailing words or block comments never qualify.
+/// `mootant: skip` — trailing words or block comments never qualify.
 fn is_skip_comment(content : String) -> Bool {
   let trimmed = content.trim().to_owned()
   guard trimmed.has_prefix("//") else { return false }
-  trimmed[2:].to_owned().trim().to_owned() == "turtles: skip"
+  trimmed[2:].to_owned().trim().to_owned() == "mootant: skip"
 }
 
 ///|
-/// Scalar positions of `// turtles: skip` line comments. Comments are not
+/// Scalar positions of `// mootant: skip` line comments. Comments are not
 /// part of the AST, so they are collected with the lexer in comment mode.
 fn skip_comment_positions(source : String) -> Array[Int32] {
   let positions : Array[Int32] = []

@@ -16,12 +16,12 @@ pub fn first(items : Array[Int]) -> Int? {
 }
 
 ///|
-#turtles.skip
+#mootant.skip
 pub fn fragile(a : Int, b : Int) -> Int {
   a + b
 }
 
-// turtles: skip
+// mootant: skip
 ///|
 pub fn also_skipped(flag : Bool) -> Bool {
   flag && flag

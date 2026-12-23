@@ -17,7 +17,7 @@ async fn verify(
   stronger : String,
   fixture~ : String = "semantic",
 ) -> Unit {
-  let temp = @fs.tmpdir(prefix="turtles-semantic")
+  let temp = @fs.tmpdir(prefix="mootant-semantic")
   defer @fs.rmdir(temp, recursive=true)
   let dir = temp + "/module"
   let out = temp + "/out"
@@ -36,7 +36,7 @@ async fn verify(
     let log = temp + "/run.log"
     let output = @process.redirect_to_file(log)
     let args = [
-      "run", "cmd/turtles", "--", "--dir", dir, "--operators", group, "--target",
+      "run", "cmd/mootant", "--", "--dir", dir, "--operators", group, "--target",
       "native", "--jobs", "2", "--timeout", "60", "--iterate", "--output-dir", out,
     ]
     if group == "algebraic" {
@@ -193,7 +193,7 @@ async fn main {
   verify(
     "schedule",
     1,
-    [("(f(x), f(y))", "({ let turtles_right = f(y); (f(x), turtles_right) })")],
+    [("(f(x), f(y))", "({ let mootant_right = f(y); (f(x), mootant_right) })")],
     (
       #|test "callback order is observable even when both values are correct" {
       #|  let seen = []
@@ -210,7 +210,7 @@ async fn main {
     1,
     [
       (
-        "() => cell.force()", "({ let turtles_forced = cell.force(); () => turtles_forced })",
+        "() => cell.force()", "({ let mootant_forced = cell.force(); () => mootant_forced })",
       ),
     ],
     (

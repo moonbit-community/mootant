@@ -1,5 +1,5 @@
-// Generated using `moon info`, DON'T EDIT IT
-package "f4ah6o/turtles/mutation"
+// Generated file, DON'T EDIT IT
+package "moonbit-community/mootant/mutation"
 
 import {
   "moonbitlang/core/debug",

@@ -1,0 +1,31 @@
+import {
+  "moonbit-community/mootant/internal/source",
+  "moonbit-community/mootant/mutation",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/async/os_error",
+  "moonbitlang/async/process",
+  "moonbitlang/async/stdio",
+  "moonbitlang/lexer/basic",
+  "moonbitlang/moon_config",
+  "moonbitlang/parser/syntax",
+  "moonbitlang/x/path",
+}
+
+import {
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/parser",
+} for "wbtest"
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "windows_process.c", "darwin_process.c" ],
+)

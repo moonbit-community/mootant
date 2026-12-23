@@ -17,13 +17,13 @@ Type: implementation
 
 ## 背景
 
-調査基点は turtles 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
+調査基点は upstream 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
 
 - [runner.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/runner.mbt): `run_mutation_pool` は1 invocation内のactive集合をindex-aligned slotsで実行する。
-- [main.mbt](../../cmd/turtles/main.mbt): listingと実行でtarget partitionの経路が分かれる。
-- [config.mbt](../../cmd/turtles/config.mbt)、[iterate.mbt](../../cmd/turtles/iterate.mbt): shard入力はなく、既存reuseには全入力の一致条件がある。
+- [main.mbt](../../cmd/mootant/main.mbt): listingと実行でtarget partitionの経路が分かれる。
+- [config.mbt](../../cmd/mootant/config.mbt)、[iterate.mbt](../../cmd/mootant/iterate.mbt): shard入力はなく、既存reuseには全入力の一致条件がある。
 - [cargo-mutants sharding](https://mutants.rs/shards.html): 0始まりk/nと全runnerで入力を揃えるモデルが参考。
-  upstreamにはsliceとround-robinがあるが、turtles初版は下記のround-robinだけに限定する。
+  upstreamにはsliceとround-robinがあるが、mootant初版は下記のround-robinだけに限定する。
 
 ## 問題
 
@@ -84,7 +84,7 @@ inactiveでも未検出でもなく、`shard_excluded` として扱う。
 ### 出力・依存関係
 
 出力は `<base>/shards/<k>-of-<n>/`。
-base既定値は `<module>/.turtles`、明示 `--output-dir` は起動時cwd基準。
+base既定値は `<module>/.mootant`、明示 `--output-dir` は起動時cwd基準。
 `0/1` もこの配置を使い、通常runのreportを上書きしない。
 `--iterate` はこの最終directoryのreportだけを読む。他shard/通常runのreportを自動探索しない。
 
@@ -125,7 +125,7 @@ nullable diffにはraw diff fingerprintと `validation: "represented-new-side-v1
 
 manifestはrunごとにimmutable sidecarへ先に保存し、reportがそのpathを参照する。
 内容はversion=1、algorithm、n、canonical順の各 `(id, identity tuple, ordinal, owner index)`、
-入力file fingerprint map、turtles/moon version、target、effective設定とする。
+入力file fingerprint map、mootant/moon version、target、effective設定とする。
 `candidate_fingerprint` はidentity tupleを6要素JSON配列にした配列全体を
 compact UTF-8 JSONへserializeして既存fnv1a/fingerprint_hexを適用する。
 JSON objectのmap反復順やambiguousな文字列連結に依存させない。

@@ -18,7 +18,7 @@ fn Callbacks::schedule_pair(
     args.to_array().map(arg => self.scanner.expr_text(arg.value))
   }
   guard arguments(lhs) != arguments(rhs) else { return }
-  let tmp = self.scanner.fresh_name(pair, "turtles_right")
+  let tmp = self.scanner.fresh_name(pair, "mootant_right")
   let first = self.scanner.expr_text(left)
   let last = self.scanner.expr_text(right)
   self.scanner.replace_expr(
@@ -82,7 +82,7 @@ fn Callbacks::schedule_loop(self : Callbacks, loop_ : @syntax.Expr) -> Unit {
     _ => return
   }
   let i = index.unwrap_or_else(() => {
-    self.scanner.fresh_name(loop_, "turtles_index")
+    self.scanner.fresh_name(loop_, "mootant_index")
   })
   let action = self.scanner.expr_text(body)
   self.scanner.replace_expr(

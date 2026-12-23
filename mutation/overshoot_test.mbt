@@ -61,23 +61,23 @@ test "overshoot recognizes iterator guards and bounded index loops" {
 test "overshoot exposes exactly one cursor, preserving UTF-8 spans and avoiding capture" {
   let source =
     #|// 🐢
-    #|fn check(s : String, turtles_iter : (Char) -> Bool) {
-    #|  for c in s { if !turtles_iter(c) { return false } }
+    #|fn check(s : String, mootant_iter : (Char) -> Bool) {
+    #|  for c in s { if !mootant_iter(c) { return false } }
     #|  true
     #|}
   let edits = @mutation.scan("char.mbt", source, enabled=g => g == Overshoot).mutations
   assert_eq(edits.length(), 1)
   assert_eq(
     edits[0].original,
-    "for c in s { if !turtles_iter(c) { return false } }",
+    "for c in s { if !mootant_iter(c) { return false } }",
   )
   let changed = @mutation.apply_mutation(source, edits[0])
   assert_true(
-    changed.contains("let turtles_iter_ = s.iter(); for c in turtles_iter_"),
+    changed.contains("let mootant_iter_ = s.iter(); for c in mootant_iter_"),
   )
   assert_true(
     changed.contains(
-      "if turtles_iter_.next() is Some(c) { let _ = turtles_iter(c) }",
+      "if mootant_iter_.next() is Some(c) { let _ = mootant_iter(c) }",
     ),
   )
   ignore(@mutation.scan("char.mbt", changed))

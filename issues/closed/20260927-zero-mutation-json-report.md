@@ -4,7 +4,7 @@
 - Previous record: implemented
 - GitHub issue: #10
 - Origin: PR #2 review, confirmed after MoonBit rewrite
-- Affected area: `cmd/turtles/main.mbt`, `cmd/turtles/report.mbt`, CI
+- Affected area: `cmd/mootant/main.mbt`, `cmd/mootant/report.mbt`, CI
 
 ## Problem
 
@@ -13,12 +13,12 @@ When discovery returns no mutations, `execute` prints `No mutations found.` and 
 A caller can therefore request:
 
 ```sh
-turtles --dir ... --json report.json
+mootant --dir ... --json report.json
 ```
 
 and receive exit code 0 without `report.json` being created.
 
-This occurs naturally when a project has no currently supported operators or when `--file` / `turtles.toml` filters reduce the candidate set to zero.
+This occurs naturally when a project has no currently supported operators or when `--file` / `mootant.toml` filters reduce the candidate set to zero.
 
 The early return also bypasses baseline execution, so zero-mutant semantics are currently accidental rather than explicit.
 

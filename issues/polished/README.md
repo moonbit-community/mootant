@@ -4,7 +4,7 @@
 2026-10-20、境界値変異は実装・検証済みとして [closed](../closed/20261013-comparison-boundary-mutations.md) へ移動し、残り3件がここに残る。
 仕様と検証計画は実装着手可能。機能の実装・テスト完了を示す状態ではない。
 source基点は [6f5e06a](https://github.com/gpui-mbt/turtles.mbt/commit/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2)
-（turtles 0.4.6）。PRの初期HEADは `6dffe4e07822910e48b441cfc4359508104245f2`。
+（upstream 0.4.6）。PRの初期HEADは `6dffe4e07822910e48b441cfc4359508104245f2`。
 
 ## 横断ロードマップ
 
@@ -29,16 +29,16 @@ source基点は [6f5e06a](https://github.com/gpui-mbt/turtles.mbt/commit/6f5e06a
 
 | 責務 | 実装 |
 | --- | --- |
-| CLI/TOML・実行接続 | [config.mbt](../../cmd/turtles/config.mbt)、[main.mbt](../../cmd/turtles/main.mbt)、[types.mbt](../../cmd/turtles/types.mbt) |
-| AST候補・byte範囲・skip/body | [scanner.mbt](../../cmd/turtles/scanner.mbt)、[parser境界](../../docs/moonbit-parser.md) |
-| 一時reference・worker復元・check/test・timeout | [runner.mbt](../../cmd/turtles/runner.mbt)、[fs_ops.mbt](../../cmd/turtles/fs_ops.mbt) |
-| target-active/観測package | [plan.mbt](../../cmd/turtles/plan.mbt) |
-| kill attribution / PBT analysis | [oracle.mbt](../../cmd/turtles/oracle.mbt)、[amplify.mbt](../../cmd/turtles/amplify.mbt) |
-| 完了report・survivor差分・再利用 | [report.mbt](../../cmd/turtles/report.mbt)、[iterate.mbt](../../cmd/turtles/iterate.mbt) |
+| CLI/TOML・実行接続 | [config.mbt](../../cmd/mootant/config.mbt)、[main.mbt](../../cmd/mootant/main.mbt)、[types.mbt](../../cmd/mootant/types.mbt) |
+| AST候補・byte範囲・skip/body | [scanner.mbt](../../cmd/mootant/scanner.mbt)、[parser境界](../../docs/moonbit-parser.md) |
+| 一時reference・worker復元・check/test・timeout | [runner.mbt](../../cmd/mootant/runner.mbt)、[fs_ops.mbt](../../cmd/mootant/fs_ops.mbt) |
+| target-active/観測package | [plan.mbt](../../cmd/mootant/plan.mbt) |
+| kill attribution / PBT analysis | [oracle.mbt](../../cmd/mootant/oracle.mbt)、[amplify.mbt](../../cmd/mootant/amplify.mbt) |
+| 完了report・survivor差分・再利用 | [report.mbt](../../cmd/mootant/report.mbt)、[iterate.mbt](../../cmd/mootant/iterate.mbt) |
 
 通常経路は設定、AST discovery、target/test planning、pristine baseline、隔離したmutant分類、
 任意のsurvivor analysis、report/exit。listingはbaseline前で止まる。
-実行packageは [cmd/turtles/moon.pkg](../../cmd/turtles/moon.pkg)、moduleは [moon.mod](../../moon.mod)。
+実行packageは [cmd/mootant/moon.pkg](../../cmd/mootant/moon.pkg)、moduleは [moon.mod](../../moon.mod)。
 source調査に基づく対応表であり、新しいruntime qualificationではない。
 
 ## 比較調査と重複整理
@@ -46,7 +46,7 @@ source調査に基づく対応表であり、新しいruntime qualificationで�
 [cargo-mutants book](https://mutants.rs/) のmutation、selection、output、baseline/workspace、
 iteration、timeouts、performance、shardingを参考に、MoonBit向けに対象を限定した。
 
-| 領域 | 調査基点のturtles | 今回の判断 |
+| 領域 | 調査基点のmootant | 今回の判断 |
 | --- | --- | --- |
 | AST、Boolean/arithmetic/comparison | 実装済み | opt-in boundaryを追加（実装済み） |
 | body置換・skip annotation | 実装済み。bodyはopt-in | 基本機能を再提案しない |
@@ -61,7 +61,7 @@ iteration、timeouts、performance、shardingを参考に、MoonBit向けに対�
 
 個別参考は [boundary](https://mutants.rs/changelog.html)、[diff](https://mutants.rs/in-diff.html)、
 [output](https://mutants.rs/mutants-out.html)、[sharding](https://mutants.rs/shards.html)。
-upstream仕様と、今回決定したturtles固有仕様を混同しない。
+upstream仕様と、今回決定したmootant固有仕様を混同しない。
 
 PR #41作成時の調査ではopen/polishedは索引のみだった。既存
 [PR #29](https://github.com/gpui-mbt/turtles.mbt/pull/29)のprocess cleanupを重複提案しない。
@@ -122,11 +122,11 @@ moon check --target native --deny-warn
 moon test --target native
 moon info --target native
 moon -C fixtures/basic test
-moon run cmd/turtles -- --dir fixtures/basic --timeout 30
+moon run cmd/mootant -- --dir fixtures/basic --timeout 30
 ```
 
 各issueが指定する新設 `.mbtx` E2Eも実施する。期待survivorがあるCLI終了1は期待値と照合する。
-turtles実行体のnative buildと、被験projectのnative/js/allを分けて記録する。
+mootant実行体のnative buildと、被験projectのnative/js/allを分けて記録する。
 process/filesystem変更は既存のnative platform matrixで検証する。PASS/FAIL/未実行を区別する。
 
 ## Workflow

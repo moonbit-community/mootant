@@ -26,7 +26,7 @@ bash fixtures/per-test-coverage/reproduce.sh
 
 The script uses Linux shell utilities, the installed MoonBit toolchain and its
 bundled core, plus Node for JS. It copies four fixture inputs to a fresh
-`/tmp/turtles-d2-coverage.*` directory and prints the path. Test invocations use
+`/tmp/mootant-d2-coverage.*` directory and prints the path. Test invocations use
 `--frozen` and no external package. Reports run locally through bundled
 `moon_cove.wasm`. The script records source hashes, tool versions, the exact
 commands and CLI output, the generated test metadata and driver, the original
@@ -70,7 +70,7 @@ moon coverage report "$trace" -t "$runtime" -f html -o "$build/html"
 
 ## Full-suite and isolated evidence
 
-The package is `f4ah6o/turtles_coverage_fixture`. Both target outlines reported
+The package is `moonbit-community/mootant_coverage_fixture`. Both target outlines reported
 the same black-box tests in `probe_test.mbt`. Each CLI full run passed 3/3,
 and each selected run passed the stated test alone (1/1). Test names are
 confirmed by the verbose CLI output. The generated
@@ -90,7 +90,7 @@ one block with their sum. That exact JS block was:
 
 ```text
 ----- BEGIN MOONBIT COVERAGE -----
-{ "f4ah6o/turtles_coverage_fixture$probe": [0, 10, 0, 1, 1]
+{ "moonbit-community/mootant_coverage_fixture$probe": [0, 10, 0, 1, 1]
 }
 ----- END MOONBIT COVERAGE -----
 ```
@@ -98,7 +98,7 @@ one block with their sum. That exact JS block was:
 Each block is a JSON object mapping compiler counter IDs to arrays of unsigned
 hit counts, without a test name, file/index, target, source digest, or run ID.
 The runtime text has no separate schema stamp. The source map next to the test
-executable, `<target-dir>/<target>/debug/test/turtles_coverage_fixture.trace.source`,
+executable, `<target-dir>/<target>/debug/test/mootant_coverage_fixture.trace.source`,
 has a 16-byte ASCII header `MOONCOVE00000004` followed by binary metadata
 (starting with bytes `84 95 a6 be` here). It relates counter IDs and slots to
 package/file/source positions. The two maps were byte-identical for this input
@@ -213,6 +213,6 @@ cd "$out/stale-source"
 moon test --frozen --debug --target js --enable-coverage --target-dir "$out/stale-build"
 { printf '\n'; cat probe.mbt; } > probe.shifted
 mv probe.shifted probe.mbt
-moon coverage report "$out/stale-build/js/debug/test/turtles_coverage_fixture.trace.source" \
+moon coverage report "$out/stale-build/js/debug/test/mootant_coverage_fixture.trace.source" \
   -t "$out"/stale-build/moonbit_coverage_*.txt -f coveralls -o "$out/stale-coveralls.json"
 ```

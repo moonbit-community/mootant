@@ -1,4 +1,4 @@
-# turtles.mbt：ecosystemのテスト検出力を支える開発用mutation testing
+# mootant：ecosystemのテスト検出力を支える開発用mutation testing
 
 Status: open — 設計課題。既存CLIと配布経路を前提にconsumer運用を定義する。
 Priority: P1
@@ -8,20 +8,20 @@ Related: [dshの開発tool境界](https://github.com/f4ah6o/dsh.mbt/pull/65)
 
 ## 1. 役割
 
-turtlesはcargo-mutantsの考え方をMoonBitへ移植し、意図的な小さなバグをテストが検出できるか調べる開発tool。gpui.mbt／Yami-kumo／dsh等のテストを強くするが、アプリへimportして動かす機能ではない。cargo-mutantsの全機能・全挙動との同一性を無条件に主張するものでもない。
+mootantはcargo-mutantsの考え方をMoonBitへ移植し、意図的な小さなバグをテストが検出できるか調べる開発tool。gpui.mbt／Yami-kumo／dsh等のテストを強くするが、アプリへimportして動かす機能ではない。cargo-mutantsの全機能・全挙動との同一性を無条件に主張するものでもない。
 
 GUIが動くかはvlmkit、gpui.rsとの差はgpui-conformance、処理時間はhotpathが担当する。mutation scoreだけでGUI実動作やproduction-readyを判定しない。
 
 ## 2. 現状
 
-[README](../../README.md)にはMoonBit製native CLI、temporary copyでの変異実行、`moon check`／`moon test`との連携、JSON report、target選択、並列化、再利用等がある。通常のCLI利用にはturtles repoのcloneもPythonも不要と説明され、MoonBit toolchainは対象projectのcheck/testに必要。
+[README](../../README.md)にはMoonBit製native CLI、temporary copyでの変異実行、`moon check`／`moon test`との連携、JSON report、target選択、並列化、再利用等がある。通常のCLI利用にはmootant repoのcloneもPythonも不要と説明され、MoonBit toolchainは対象projectのcheck/testに必要。
 
-新しい独自runnerやPython置換をゼロから作り直さず、既存の配布・CLI・結果分類・既存課題を再利用する。contributor用Pythonと、turtles利用者の実行依存を混同しない。
+新しい独自runnerやPython置換をゼロから作り直さず、既存の配布・CLI・結果分類・既存課題を再利用する。contributor用Pythonと、mootant利用者の実行依存を混同しない。
 
 ## 3. 依存・責務の境界
 
-1. consumerは開発環境／CIに固定版の外部CLIを導入する。dsh等の通常`moon.mod`・workspace・配布runtimeへturtlesを追加しない。
-2. 変異生成、隔離実行、baseline、結果分類とreportはturtlesが所有する。どのpackageを重要領域にするか、どの性質をテストすべきかはconsumerが所有する。
+1. consumerは開発環境／CIに固定版の外部CLIを導入する。dsh等の通常`moon.mod`・workspace・配布runtimeへmootantを追加しない。
+2. 変異生成、隔離実行、baseline、結果分類とreportはmootantが所有する。どのpackageを重要領域にするか、どの性質をテストすべきかはconsumerが所有する。
 3. gpui.mbtのpure core・layout・routing、Yami-kumoの状態遷移、dshのpureなsession変換等から始める。実GUIや外部providerを全mutantで起動することは初期の必須要件にしない。
 4. 任意のworking treeを破壊しない。未コミット変更をdiscard・clean・stashしない。隔離copyで処理し、開始前後の元tree不変を確認する。
 5. test-only package importだけでmodule依存を除去したことにせず、consumerの解決graphと配布物も確認する。
@@ -37,13 +37,13 @@ GUIが動くかはvlmkit、gpui.rsとの差はgpui-conformance、処理時間は
 
 | 対象 | 合格条件 |
 | --- | --- |
-| 利用経路 | 固定版CLIを通常consumerから実行でき、turtles repo clone／Pythonを要求しない |
+| 利用経路 | 固定版CLIを通常consumerから実行でき、mootant repo clone／Pythonを要求しない |
 | baseline | 元テスト失敗・build失敗時は有効なmutation評価とせず、原因を分離する |
 | KILLED / SURVIVED | 意図した検知例・見逃し例を正しく分類する |
 | TIMEOUT / UNVIABLE等 | テスト検出成功へ数えず、元分類と件数・理由を残す |
 | target・再利用 | source、test、toolchain、target、設定等が違う結果を無条件に再利用しない |
 | working tree | 失敗・timeout・中断後も元の未コミット変更を保持する |
-| runtime境界 | consumerの通常install/build/runはturtlesなしで成立する |
+| runtime境界 | consumerの通常install/build/runはmootantなしで成立する |
 | gate | 重要領域の未説明survivor/timeoutや未実行をGreenとして扱わない |
 
 scoreの分母・対象外・失敗分類を明示する。テストが存在しないケースや無効mutantを除外しただけでテスト品質の向上と報告しない。
@@ -53,8 +53,8 @@ scoreの分母・対象外・失敗分類を明示する。テストが存在し
 READMEにある公開CLIで、専用の小さなconsumer fixtureを検証する例：
 
 ```sh
-moon install f4ah6o/turtles/cmd/turtles@0.4.7
-turtles --dir /path/to/fixture --target native --json /path/to/report.json
+moon install moonbit-community/mootant/cmd/mootant@0.6.0
+mootant --dir /path/to/fixture --target native --json /path/to/report.json
 ```
 
 このversionは現時点のREADME例であり、更新時は対応するreleaseとtoolchainを明示して再検証する。source packageとnative assetの利用条件も区別する。CLI内部test、clean consumer、survivor/timeout反例、元tree不変を別結果にする。

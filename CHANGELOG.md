@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+The MoonBit community maintains [mootant](https://github.com/moonbit-community/mootant) as an independent fork of [turtles.mbt](https://github.com/gpui-mbt/turtles.mbt). This release introduces a separate package and CLI alongside substantial changes to mutation discovery, batch execution and agent feedback.
 
 ### Added
 
@@ -18,15 +20,17 @@
 
 - Preserve complete changed lines in survivor patches for inline insertions and deletions, including CRLF and files without a final newline.
 
-- Decode child exit status in the Darwin process-group supervisor (`cmd/turtles/darwin_process.c`) from `waitpid` (`WIFEXITED`/`WEXITSTATUS`/`WIFSIGNALED`/`WTERMSIG`) rather than macOS `waitid`'s unmasked `si_status`, preventing `invalid supervisor result` when `moon` exits with `-1` (`255`).
-
-### Deprecated
-
-### Removed
-
-### Security
+- Decode child exit status in the Darwin process-group supervisor (`cmd/mootant/darwin_process.c`) from `waitpid` (`WIFEXITED`/`WEXITSTATUS`/`WIFSIGNALED`/`WTERMSIG`) rather than macOS `waitid`'s unmasked `si_status`, preventing `invalid supervisor result` when `moon` exits with `-1` (`255`).
 
 ### Migration
+
+- Install `moonbit-community/mootant/cmd/mootant` and invoke `mootant`. The scanner import is `moonbit-community/mootant/mutation`.
+- Move settings to `mootant.toml`, update skip markers to `#mootant.skip` or `// mootant: skip` and use the `MOOTANT_` environment prefix.
+- Read `.mootant/report.json` and its `mootant_version` field. Begin with a fresh run.
+
+## Upstream history
+
+The following entries record releases of [turtles.mbt](https://github.com/gpui-mbt/turtles.mbt) before the fork. Their package names, binaries and version numbers belong to the original project.
 
 ## 0.5.1 - 2026-11-19
 

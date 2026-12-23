@@ -1,15 +1,15 @@
 # Testing a change with an agent
 
 These examples use the CLI from the current checkout. From the repository
-root, replace `turtles` with `moon run cmd/turtles --` if needed.
+root, replace `mootant` with `moon run cmd/mootant --` if needed.
 
 ## Find a gap and verify the fix
 
 ```sh
-turtles --dir . --file src/math.mbt --list --format json
-turtles --dir . --file src/math.mbt --agent --pbt-witness --json before.json
+mootant --dir . --file src/math.mbt --list --format json
+mootant --dir . --file src/math.mbt --agent --pbt-witness --json before.json
 # Add an assertion based on the intended behavior, then run the original IDs.
-turtles --dir . --agent --rerun-survivors --from-report before.json --format json
+mootant --dir . --agent --rerun-survivors --from-report before.json --format json
 ```
 
 A normal findings run can exit 1. Read its result before running the next
@@ -22,7 +22,7 @@ in between. Each completed run, including a single-ID run, replaces
 For example, in `fixtures/pbt`, `tweak(a, k)` returns `a + k * 2`. The
 existing property exercises only `k == 0`. The witness `(0, -1)` distinguishes
 both arithmetic edits. An assertion such as
-`assert_eq(@turtles_pbt_fixture.tweak(0, -1), -2)` catches both. The witness
+`assert_eq(@mootant_pbt_fixture.tweak(0, -1), -2)` catches both. The witness
 is an input to investigate. Derive the expectation from the specification.
 A witness of `none` means the search budget found no counterexample. It
 does not establish equivalence. Property templates also need review.
@@ -109,7 +109,7 @@ may leave all files unchanged. A process killed abruptly may leave a
 `running` record. A failed secondary export can leave a new canonical report
 with `execution: "completed"` and a failed invocation with process exit 2.
 
-The output root defaults to `<module>/.turtles`. Relative `--json`,
+The output root defaults to `<module>/.mootant`. Relative `--json`,
 `--output-dir`, `--from-report` and `--in-diff` paths use the caller's working
 directory. The journal retains baseline failures, timeouts and diagnostic
 command failures under `runs/<run-id>/`. See `manifest.json` for command

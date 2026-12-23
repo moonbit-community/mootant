@@ -2,8 +2,8 @@
 test "schedule evaluates the right callback first without swapping the pair" {
   let source =
     #|// 🐢
-    #|pub fn both(turtles_right : Int, b : Int, f : (Int) -> Int raise?) {
-    #|  (f(turtles_right), f(b))
+    #|pub fn both(mootant_right : Int, b : Int, f : (Int) -> Int raise?) {
+    #|  (f(mootant_right), f(b))
     #|}
   let rows = @mutation.scan("pair.mbt", source, enabled=g => g == Schedule).mutations
   assert_eq(rows.length(), 1)
@@ -12,7 +12,7 @@ test "schedule evaluates the right callback first without swapping the pair" {
   assert_eq((row.line, row.column), (3, 3))
   assert_eq(
     row.replacement,
-    "({ let turtles_right_ = f(b); (f(turtles_right), turtles_right_) })",
+    "({ let mootant_right_ = f(b); (f(mootant_right), mootant_right_) })",
   )
   ignore(@mutation.scan(row.path, @mutation.apply_mutation(source, row)))
   assert_true(@mutation.scan("pair.mbt", source).mutations.is_empty())
@@ -30,8 +30,8 @@ test "schedule preserves both array slots and input indices" {
     #|fn write(xs : ArrayView[Int], f : (Int,Int) -> Int, dst : Array[Int]) {
     #|  for i, x in xs { dst[i] = f(i, x) }
     #|}
-    #|fn visit(xs : Array[Int], turtles_index : (Int) -> Unit) {
-    #|  for x in xs { turtles_index(x) }
+    #|fn visit(xs : Array[Int], mootant_index : (Int) -> Unit) {
+    #|  for x in xs { mootant_index(x) }
     #|}
   let rows = @mutation.scan("loops.mbt", source, enabled=g => g == Schedule).mutations
   assert_eq(rows.map(r => r.line), [2, 5])
@@ -40,7 +40,7 @@ test "schedule preserves both array slots and input indices" {
   )
   assert_true(rows[0].replacement.contains("let x = xs[i]; dst[i] = f(i, x)"))
   assert_true(
-    rows[1].replacement.contains("let x = xs[turtles_index_]; turtles_index(x)"),
+    rows[1].replacement.contains("let x = xs[mootant_index_]; mootant_index(x)"),
   )
   for row in rows {
     ignore(@mutation.scan(row.path, @mutation.apply_mutation(source, row)))
@@ -83,7 +83,7 @@ test "schedule skips dependent calls, append order, shadowing and short circuit 
     )
   }
   let source =
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn visit(xs : Array[Int], f : (Int) -> Unit) { for x in xs { f(x) } }
     #|fn prefix(xs : List[Int], f : (Int) -> Bool) -> List[Int] {
     #|  match xs { More(x, ..) if f(x) => xs; _ => Empty }

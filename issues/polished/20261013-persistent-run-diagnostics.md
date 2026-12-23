@@ -17,11 +17,11 @@ Type: implementation
 
 ## 背景
 
-調査基点は turtles 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
+調査基点は upstream 0.4.6、`6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2`。
 
 - [runner.mbt](https://github.com/gpui-mbt/turtles.mbt/blob/6f5e06a70e7de1b49a3249f1d91a98e5f0f7e2b2/cmd/turtles/runner.mbt): `run_moon_command` はworkspace隣の同じログを再利用し、外側のtmpdirは終了時に消える。
-- [main.mbt](../../cmd/turtles/main.mbt)、[report.mbt](../../cmd/turtles/report.mbt): runner復帰後にreportと関連成果物を書き込む。
-- [types.mbt](../../cmd/turtles/types.mbt): `CommandResult` はsuccess/failure/timeoutのみでprocess metadataを持たない。
+- [main.mbt](../../cmd/mootant/main.mbt)、[report.mbt](../../cmd/mootant/report.mbt): runner復帰後にreportと関連成果物を書き込む。
+- [types.mbt](../../cmd/mootant/types.mbt): `CommandResult` はsuccess/failure/timeoutのみでprocess metadataを持たない。
 - [cargo-mutants artifacts](https://mutants.rs/mutants-out.html): baseline/mutant logs、進捗、出力lockの価値が参考。ファイル形式の互換性は要求しない。
 
 ## 問題
@@ -49,7 +49,7 @@ timeoutやattribution不足を後から調査しにくい。baseline失敗時は
 
 初版は値なし `--retain-logs` だけを追加する。TOML・保存上限指定・自動世代削除は追加しない。
 `--list` と併用しても実行用出力を作らず、ログ保存が対象外であることを表示する。
-相対 `--output-dir` / `--json` は既存どおり起動時cwd基準、既定出力は `<module>/.turtles`。
+相対 `--output-dir` / `--json` は既存どおり起動時cwd基準、既定出力は `<module>/.mootant`。
 
 実行前に `runs/<run-id>/` を排他的に作成する。run-idはUTC時刻とランダムsuffixを用い、
 衝突した場合は再生成する。IDを時刻だけやPIDだけから決定しない。
@@ -151,7 +151,7 @@ shardでは出力base自体でなく `<base>/shards/<k>-of-<n>/` を予約する
 出力planはdiscovery/copy/fingerprint以前に解決する。
 既存生成物も含め予約output treeとJSON/lock metadataを明示的に除外し、path/operatorフィルタで
 入力fingerprint自体を狭めない。custom出力内の生成 `.mbt` が再入力されないことを検証する。
-stale artifactの削除はturtlesの生成marker/所有manifestで確認できるファイルに限定する。
+stale artifactの削除はmootantの生成marker/所有manifestで確認できるファイルに限定する。
 拡張子が同じだけの利用者ファイルを削除せず、以前のreportとrunの証拠を保持する。
 raw logには秘密が含まれ得る。POSIXはuser-only permission、Windowsはuser-private ACLの領域を使い、
 環境変数dump・自動upload・秘匿化済みとの表示をしない。

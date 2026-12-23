@@ -4,11 +4,11 @@
 - Previous record: open (2026-09-29)
 - Origin: residual P2 scope of [`../closed/20260929-moonbit-idioms-and-pbt-integration.md`](../closed/20260929-moonbit-idioms-and-pbt-integration.md)
 - Builds on: #18 (structured oracle, `killed_by`), #19 (`body`, skip markers), #20 (`--emit-regressions`), #21 (visibility split), #22 (self-tests)
-- Affected area: `cmd/turtles/` (runner, report, a new survivor-analysis module, main/config), `fixtures/pbt`, `README.md`
+- Affected area: `cmd/mootant/` (runner, report, a new survivor-analysis module, main/config), `fixtures/pbt`, `README.md`
 
 ## Problem
 
-turtles now tells users *which* test killed a mutant and keeps QuickCheck
+mootant now tells users *which* test killed a mutant and keeps QuickCheck
 counterexamples, but `SURVIVED` is still a single opaque bucket. A survivor may
 be a real gap, an equivalent mutant, or a gap that the existing properties would
 catch with more samples. MoonBit's built-in QuickCheck can separate these cases
@@ -37,30 +37,30 @@ them and keeps the existing verdict and JSON semantics.
      run's final survivors (see "Execution order") and writes
      `properties/<mutant-id>.mbt` for each.
    - Every generated file starts with a fixed marker line
-     (`// turtles: generated property suggestion`) followed by the target
+     (`// mootant: generated property suggestion`) followed by the target
      that produced it (`// target: native`, or `// target: none` without
      `--target`).
-   - After writing, turtles removes `.mbt` files in `properties/` that carry
+   - After writing, mootant removes `.mbt` files in `properties/` that carry
      the marker but are not in the live set. Files without the marker
      (user-created or user-edited with the marker removed) are never deleted.
    - The report lists the live files under a top-level `properties` array,
      next to the report's `target`. Only files in that list are results of
      the current run.
 2. **Differential witness.** Enabled only by `--pbt-witness` (named like
-   `--pbt-amplify`). Without the flag turtles runs no witness analysis,
+   `--pbt-amplify`). Without the flag mootant runs no witness analysis,
    generates no witness QuickCheck test or manifest import, and adds no
    `witness` / `witness_skipped` field. With the flag, for a surviving top-level function `f` with
    Arbitrary parameters and `Eq + Debug` result, generate inside the temporary
-   workspace the original body as a collision-free helper `f__turtles_orig`
+   workspace the original body as a collision-free helper `f__mootant_orig`
    (see "Collision-safe generated identifiers"), the mutated `f`, and a
-   white-box `@quickcheck.check(args => f(args) == f__turtles_orig(args))`.
+   white-box `@quickcheck.check(args => f(args) == f__mootant_orig(args))`.
    Each eligible survivor gets `witness`: the counterexample when falsified,
    or `none` ("possibly equivalent") within the budget. A falsified witness
    is evidence that the mutant is observable only under the eligibility rules
    below; it is not reported for functions outside them.
    Requirements:
    - **Soundness boundary (effects).** Calling the mutated `f` and
-     `f__turtles_orig` one after the other in one process only compares them
+     `f__mootant_orig` one after the other in one process only compares them
      when neither call can observe state changed by the other, or by time,
      randomness or I/O. The baseline determinism guard does not cover this,
      because the interference happens between the two calls inside the
@@ -85,18 +85,18 @@ them and keeps the existing verdict and JSON semantics.
      A function that fails any rule, or that the check cannot decide, is
      not eligible: it gets `witness_skipped: "effects-unknown"` and no
      `witness`. As a final guard the generated test first checks
-     `f__turtles_orig(args) == f__turtles_orig(args)` for each input; if that
+     `f__mootant_orig(args) == f__mootant_orig(args)` for each input; if that
      fails, the result is `witness_skipped: "nondeterministic"`. An
      unsupported or unsafe function never gets `witness: none`; `none` means
      only "eligible and not falsified within the budget". Evaluating each
      side in an isolated process to cover effectful functions is a later
      extension and must define its own soundness argument.
-   - **Target applicability of the harness.** `f__turtles_orig` and the
+   - **Target applicability of the harness.** `f__mootant_orig` and the
      generated `test` block are appended to the temporary copy of the source
      file that defines `f`, not to a separate test file. They therefore have
      exactly the file-level `targets` applicability that Moon already gives
      `f`, so a `--target all` witness run compiles the harness only for the
-     backends where `f` exists. turtles does not reimplement Moon's target
+     backends where `f` exists. mootant does not reimplement Moon's target
      conditions. Functions guarded by declaration-level `#cfg(...)` are
      skipped with `witness_skipped: "cfg"` until declaration-level cfg is
      supported (target-aware issue, "Follow-up after P0").
@@ -118,21 +118,21 @@ them and keeps the existing verdict and JSON semantics.
      `witness_skipped: "recursive"`). Cloning the SCC with rewritten recursive
      references is a later extension.
    - **Collision-safe generated identifiers.** A valid module may already
-     declare `<fn>__turtles_orig`, or any other helper/test name turtles picks;
+     declare `<fn>__mootant_orig`, or any other helper/test name mootant picks;
      a collision turns an otherwise eligible survivor into a harness compile
-     failure (UNVIABLE) instead of a witness result. Every identifier turtles
+     failure (UNVIABLE) instead of a witness result. Every identifier mootant
      injects — the cloned-original helper and the generated test name — is
      therefore chosen from a collision-free candidate set:
      - the base name embeds the mutant id (for example
-       `<fn>__turtles_orig__mut0042` for the helper and
-       `turtles witness mut-0042 <fn>` for the test), which already makes
+       `<fn>__mootant_orig__mut0042` for the helper and
+       `mootant witness mut-0042 <fn>` for the test), which already makes
        accidental collisions rare;
-     - before injecting, turtles collects the target package's top-level
+     - before injecting, mootant collects the target package's top-level
        symbol set from the parsed AST (the same pass that enumerates
        functions) and rejects a candidate that is taken;
      - on a taken candidate it retries with a numeric suffix
-       (`<fn>__turtles_orig__mut0042_1`, `_2`, …) until the name is free.
-     Collision handling never renames or edits user symbols: only turtles'
+       (`<fn>__mootant_orig__mut0042_1`, `_2`, …) until the name is free.
+     Collision handling never renames or edits user symbols: only mootant'
      own generated identifiers change. If a bounded retry budget (e.g. 16)
      finds no free name, the function gets `witness_skipped: "name-collision"`
      rather than a broken harness.
@@ -184,7 +184,7 @@ is given, all three analyses follow the same target semantics as the verdicts:
   When a differential witness exists, a template could contain an executable
   call plus `debug_inspect`, because the witness input is produced from typed
   arguments rather than parsed from text.
-- `score_public` is vacuous for executable packages (e.g. `cmd/turtles`
+- `score_public` is vacuous for executable packages (e.g. `cmd/mootant`
   itself, which has no `pub` declarations). Consider reporting the split only
   when both buckets are non-empty, or documenting this.
 - Should `body` become a default group once the UNVIABLE rate is measured on
@@ -202,7 +202,7 @@ is given, all three analyses follow the same target semantics as the verdicts:
 - [ ] Without `--pbt-witness`, no witness test or manifest import is generated and no `witness` / `witness_skipped` field appears.
 - [ ] Witness runs compile in a fixture with no QuickCheck import, and the manifest is restored afterwards.
 - [ ] Recursive and mutually-recursive functions are excluded from witnesses with a recorded reason.
-- [ ] A fixture whose source already defines `<fn>__turtles_orig` still gets a witness result: the harness compiles without renaming the user's symbol (it retries its own identifier instead) and the survivor is not turned UNVIABLE.
+- [ ] A fixture whose source already defines `<fn>__mootant_orig` still gets a witness result: the harness compiles without renaming the user's symbol (it retries its own identifier instead) and the survivor is not turned UNVIABLE.
 - [ ] `--pbt-amplify <N>` re-runs properties only for survivors and marks `amplified: true` kills.
 - [ ] Default runs (no new flags) produce identical verdicts and JSON on existing fixtures. "Additive" applies only to opt-in runs: the default JSON does not change.
 - [ ] Fixture E2E covers both a default run and runs with each of `--emit-properties`, `--pbt-witness` and `--pbt-amplify <N>`.
@@ -222,9 +222,9 @@ moon -C fixtures/isolation test
 moon -C fixtures/empty test
 moon -C fixtures/pbt test
 moon -C fixtures/body test
-turtles --dir fixtures/pbt
-turtles --dir fixtures/pbt --emit-properties --pbt-witness --pbt-amplify 4
-turtles --dir .   # self-application
+mootant --dir fixtures/pbt
+mootant --dir fixtures/pbt --emit-properties --pbt-witness --pbt-amplify 4
+mootant --dir .   # self-application
 ```
 
 ## Completion record (2026-09-30)
@@ -239,14 +239,14 @@ turtles --dir .   # self-application
   (`suggestible`). Shape selection: `(A) -> A` → idempotence + involution,
   `(A, A) -> A` → commutative + associative, `encode*`/`decode*`/`to_*`/`from_*`
   pairs → round-trip, else a `@quickcheck.check` stub over the parameter
-  tuple. Line 1 is `// turtles: generated property suggestion`, line 2
+  tuple. Line 1 is `// mootant: generated property suggestion`, line 2
   `// target: <t>|none`. Every run sweeps marked files outside the live set
   and never deletes unmarked files. Report top-level `properties` array lists
   the emitted `properties/<id>.mbt` paths.
 - `--pbt-witness`: `survivor.mbt` builds a per-module index (top-level fns,
   lets, tests, imports, call edges) and `witness.mbt` appends to the mutated
   copy of the function's own file a collision-safe original-body clone
-  (`<name>__turtles_orig__mut<hex>`, `_1.._15` retries against the package
+  (`<name>__mootant_orig__mut<hex>`, `_1.._15` retries against the package
   symbol/test tables → `witness_skipped: "name-collision"`), a determinism
   guard (`f_orig(args) == f_orig(args)` → `"nondeterministic"`), and the
   witness test (`f(args) == f_orig(args)` → `witness` = counterexample or
@@ -289,7 +289,7 @@ turtles --dir .   # self-application
   `moon.pkg.json`), flag parsing (`--pbt-amplify 0` rejected).
 - Fixture E2E: `fixtures/pbt` exercises every branch —
   `tally`/`counter` → `effects-unknown`, `down`/`even_to_zero`/`odd_to_zero`
-  → `recursive`, `halved` + pre-existing `halved__turtles_orig__mut9244b2daa5e3b90c`
+  → `recursive`, `halved` + pre-existing `halved__mootant_orig__mut9244b2daa5e3b90c`
   → collision retry producing a witness, `tweak` → falsified witness
   `(0, -1)`, `hole` (`0 + x` → `0 - x`) → `KILLED` + `amplified: true` only
   with the flag, `plus_zero`/`hole` conditions → `witness: "none"`.

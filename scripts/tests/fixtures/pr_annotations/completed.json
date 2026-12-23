@@ -1,7 +1,7 @@
 {
   "schema": 4,
   "execution": "completed",
-  "run_id": "turtles-run-fixture",
+  "run_id": "mootant-run-fixture",
   "diagnostics": null,
   "selection": {
     "version": 1,
@@ -20,7 +20,7 @@
     "shard": null
   },
   "module": "/work/checkout/example",
-  "turtles_version": "0.4.7",
+  "mootant_version": "0.6.0",
   "moon_version": "moon 0.1.fixture",
   "target": "native",
   "inactive_mutants": 1,

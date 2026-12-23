@@ -13,7 +13,7 @@
 | commit | subject | verdict |
 |---|---|---|
 | `4bb83c9` | chore: record reconstructed remote main baseline | **dropped** — bookkeeping commit anchoring the reconstructed baseline; no content |
-| `2de828c` | feat: use parser AST for mutation discovery | **already on main** — `AstCandidateVisitor` drives `@parser.parse_string` discovery (`cmd/turtles/scanner.mbt`, `moonbitlang/parser@0.4.0`); `docs/moonbit-parser.md` documents the boundary table the branch added |
+| `2de828c` | feat: use parser AST for mutation discovery | **already on main** — `AstCandidateVisitor` drives `@parser.parse_string` discovery (`cmd/mootant/scanner.mbt`, `moonbitlang/parser@0.4.0`); `docs/moonbit-parser.md` documents the boundary table the branch added |
 | `574b131` | feat: add if condition structural mutations | **already on main** — `visit_Expr_If` records `cond → true` / `cond → false` range replacements; see `issues/closed/20260927-structural-if-operator-group.md` |
 | `021da98` | test: cover if condition structural mutations | **already on main** — `fixtures/basic` `choose()` + tests, `scanner_wbtest` coverage, and the CI fixture assertions all exist |
 | `f7f8e35` | feat: add self-verification harness | **split** — see below |
@@ -30,26 +30,26 @@
   directory case. Adapted to main's schema-2 report (assertions no longer
   reference `gates`/`gate`, which do not exist on main; now also asserts
   `killed == 6`).
-- Root `turtles.toml` — checked-in self-run config, `include =
-  ["cmd/turtles/"]`. The `gates` key was **not** ported (the config parser
+- Root `mootant.toml` — checked-in self-run config, `include =
+  ["cmd/mootant/"]`. The `gates` key was **not** ported (the config parser
   on main does not support it).
 - `docs/verification.md` — rewritten for main: unit + `*_pbt_wbtest`
-  QuickCheck layers, self-mutation via root `turtles.toml`, binary e2e, and
+  QuickCheck layers, self-mutation via root `mootant.toml`, binary e2e, and
   the survivor-triage discipline (equivalent / test gap / unobservable)
   carried over from the branch doc.
 - CI self-dogfood — `--dir . --list`, a bounded self-mutation run gated on
-  `cmd/turtles/fingerprint.mbt` (3 deterministic kills), and
+  `cmd/mootant/fingerprint.mbt` (3 deterministic kills), and
   `sh scripts/self_e2e.sh`. The branch's report.mbt/main.mbt self-mutation
   steps were adapted: bounding to fingerprint.mbt keeps the gate fast on a
   much larger mutant set than the branch had.
 - Config string-array round-trip property — the one QuickCheck property in
   the branch's `quickcheck_wbtest.mbt` not covered by main's `*_pbt_wbtest`
-  suite; landed as `cmd/turtles/config_pbt_wbtest.mbt` (unpinned seed,
+  suite; landed as `cmd/mootant/config_pbt_wbtest.mbt` (unpinned seed,
   matching main's convention).
 
 **Dropped:**
 
-- The `Gate`/multi-gate pipeline (`gates` key in `turtles.toml`, custom
+- The `Gate`/multi-gate pipeline (`gates` key in `mootant.toml`, custom
   `name=command` gates, builtin `prove` gate, per-mutant `gate`
   attribution, `gates` array in the report, `--prove` flag). Reason:
   porting it requires reworking `classify_mutant` (`runner.mbt`) and the

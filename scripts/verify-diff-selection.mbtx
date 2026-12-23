@@ -222,9 +222,9 @@ async fn git_checked(
     "-c",
     "commit.gpgsign=false",
     "-c",
-    "user.name=Turtles fixture",
+    "user.name=Mootant fixture",
     "-c",
-    "user.email=turtles@example.invalid",
+    "user.email=mootant@example.invalid",
     "-c",
     "core.hooksPath=" + hooks,
     "-c",
@@ -400,7 +400,7 @@ async fn verify_git_generated_diffs(
 async fn main {
   let cwd = @env.current_dir().unwrap()
   let args = @env.args()
-  let temp = @fs.tmpdir(prefix="turtles-diff-e2e")
+  let temp = @fs.tmpdir(prefix="mootant-diff-e2e")
   @async.with_task_group(group => {
     group.add_defer(() => @fs.rmdir(temp, recursive=true))
     let log = join(temp, "command.log")
@@ -410,12 +410,12 @@ async fn main {
       ignore(
         run_checked(
           "moon",
-          ["build", "--target", "native", "cmd/turtles"],
+          ["build", "--target", "native", "cmd/mootant"],
           log,
           0,
         ),
       )
-      join(cwd, "_build/native/debug/build/cmd/turtles/turtles.exe")
+      join(cwd, "_build/native/debug/build/cmd/mootant/mootant.exe")
     }
     let module_dir = join(temp, "module")
     @fs.mkdir(module_dir)

@@ -68,7 +68,7 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
 }
 
 ///|
-/// Groups enabled when neither `turtles.toml` nor `--operators` names a list.
+/// Groups enabled when neither `mootant.toml` nor `--operators` names a list.
 /// The match is exhaustive on purpose: a new group joins the defaults only by
 /// decision, never by falling through a leftover "not Body" test.
 pub fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
@@ -126,7 +126,7 @@ pub fn visibility_name(visibility : MutantVisibility) -> String {
 
 ///|
 /// A top-level block excluded from mutation discovery by a skip marker
-/// (`#turtles.skip` or a `// turtles: skip` line comment).
+/// (`#mootant.skip` or a `// mootant: skip` line comment).
 pub(all) struct SkippedBlock {
   path : String
   line : Int32

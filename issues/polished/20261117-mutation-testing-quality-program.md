@@ -10,7 +10,7 @@ PR: https://github.com/gpui-mbt/turtles.mbt/pull/46
 
 ## 概要と完了条件
 
-turtles.mbtを「mutantを列挙してscoreを計算するCLI」から、PR差分で**信頼できる・費用が読める・対処できる**指摘を返し、テスト追加後に再検証できる道具へ育てる。mutation scoreの単純な最大化ではなく、判定の正しさ、対象選択の透明性、計算費用、人間にとっての有用性を別々に評価する。
+mootantを「mutantを列挙してscoreを計算するCLI」から、PR差分で**信頼できる・費用が読める・対処できる**指摘を返し、テスト追加後に再検証できる道具へ育てる。mutation scoreの単純な最大化ではなく、判定の正しさ、対象選択の透明性、計算費用、人間にとっての有用性を別々に評価する。
 
 **このissueの`polished`はプログラムの分割・依存・検証ゲートが確定した意味であり、各機能の実装準備完了ではない。** 実装PRでは後述の各トラックを独立したissueとして具体化する。このroadmap PR #46はdocs-onlyで、runtime/CLI/schema/CI gateを変更しない。
 
@@ -26,7 +26,7 @@ turtles.mbtを「mutantを列挙してscoreを計算するCLI」から、PR差�
 - 未実装/未検証: validated diff selection、function/test依存cache、per-test coverageによる安全な選別、arid/equivalent管理、PR annotations/agent loop。
 - **混同禁止**: 既存IDはoffsetを含むため、ソース行が移動してもIDが維持されるという契約はない。`--affected` は「どのtestを実行するか」であり「変更行のmutantだけを生成するか」とは別。
 
-コード基点: [main](../../cmd/turtles/main.mbt) / [scanner](../../cmd/turtles/scanner.mbt) / [plan](../../cmd/turtles/plan.mbt) / [runner](../../cmd/turtles/runner.mbt) / [report](../../cmd/turtles/report.mbt) / [iterate](../../cmd/turtles/iterate.mbt)。
+コード基点: [main](../../cmd/mootant/main.mbt) / [scanner](../../cmd/mootant/scanner.mbt) / [plan](../../cmd/mootant/plan.mbt) / [runner](../../cmd/mootant/runner.mbt) / [report](../../cmd/mootant/report.mbt) / [iterate](../../cmd/mootant/iterate.mbt)。
 
 ## 依存関係と作業単位
 
@@ -94,7 +94,7 @@ turtles.mbtを「mutantを列挙してscoreを計算するCLI」から、PR差�
 | Actionability | 人手確認済み指摘のうち対処可能な件数、誤抑制・判断保留 | 分母・件数・基準を公開し、他社論文の数字を達成済みと扱わない |
 | Reproducibility | 固定入力/target/toolchainの再実行とID・scope比較 | 差異を再現して説明可能。非決定性は検出して明示 |
 
-評価対象は(1)決定的fixture、(2)turtles自身の小規模module、(3)`gpui.mbt`等の実モジュール候補。規模・OS・Moon version/target・入力SHA・利用オプションを添える。実module測定は未実施であり性能・有用性を先取りして主張しない。Google研究における「actionable」の母集団はturtlesのsurvivor全体と一致しないため、75%等をそのまま合格閾値にしない。
+評価対象は(1)決定的fixture、(2)mootant自身の小規模module、(3)`gpui.mbt`等の実モジュール候補。規模・OS・Moon version/target・入力SHA・利用オプションを添える。実module測定は未実施であり性能・有用性を先取りして主張しない。Google研究における「actionable」の母集団はmootantのsurvivor全体と一致しないため、75%等をそのまま合格閾値にしない。
 
 ## 非目標・分割規則
 

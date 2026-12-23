@@ -60,7 +60,7 @@ fn AstCandidateVisitor::expose_iterator(
   receiver : @syntax.Expr,
   stop : ShortCircuit,
 ) -> Unit {
-  let cursor = self.fresh_name(loop_, "turtles_iter")
+  let cursor = self.fresh_name(loop_, "mootant_iter")
   let (start, end) = @source.loc_bytes(self.boundaries, loop_.loc())
   let (src_start, src_end) = @source.loc_bytes(self.boundaries, receiver.loc())
   let (exit_start, exit_end) = @source.loc_bytes(

@@ -30,7 +30,7 @@ fn AstCandidateVisitor::hoist_force(
   let (start, end) = @source.loc_bytes(self.boundaries, thunk.loc())
   let (call_start, call_end) = @source.loc_bytes(self.boundaries, demand.loc())
   guard start <= call_start && call_end <= end else { return }
-  let name = self.fresh_name(thunk, "turtles_forced")
+  let name = self.fresh_name(thunk, "mootant_forced")
   let before = @utf8.decode_lossy(self.bytes[start:call_start])
   let after = @utf8.decode_lossy(self.bytes[call_end:end])
   let call = self.expr_text(demand)

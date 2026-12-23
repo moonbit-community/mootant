@@ -39,7 +39,7 @@ test "callback does not duplicate argument evaluation, partial calls or unrelate
 ///|
 test "callback and unshare select independent spans without changing the default" {
   let source =
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skip(f : () -> Int) { f() }
     #|fn run(f : () -> Int) { let y = f(); (y, y) }
     #|test { ignore(run(() => 1)) }

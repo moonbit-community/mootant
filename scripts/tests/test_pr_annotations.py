@@ -55,7 +55,7 @@ class AnnotationTests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         self.assertEqual(self.cli(REPORT, MANIFEST, 10).stdout, result.stdout)
         data = json.loads(result.stdout)
-        self.assertEqual(data["run_id"], "turtles-run-fixture")
+        self.assertEqual(data["run_id"], "mootant-run-fixture")
         self.assertEqual(data["selection"]["scope"], "diff")
         self.assertEqual(data["selection"]["classified"], 4)
         self.assertEqual(data["summary"], dict(annotation_cap=10, eligible=2,

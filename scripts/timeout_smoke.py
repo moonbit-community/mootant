@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise GNU timeout classification through the native turtles CLI."""
+"""Exercise GNU timeout classification through the native mootant CLI."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def main() -> None:
             raise SystemExit("GNU timeout is not available on PATH")
 
     environment = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="turtles-timeout-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mootant-timeout-smoke-") as temp:
         root = Path(temp)
         module = root / "module"
         output_dir = root / "output"
@@ -73,7 +73,7 @@ def main() -> None:
             command = [
                 moon,
                 "run",
-                "cmd/turtles",
+                "cmd/mootant",
                 "--",
                 "--dir",
                 str(module),

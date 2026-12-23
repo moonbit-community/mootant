@@ -1,16 +1,16 @@
-name = "f4ah6o/turtles"
+name = "moonbit-community/mootant"
 
-version = "0.5.1"
+version = "0.6.0"
 
 readme = "README.md"
 
-repository = "https://github.com/gpui-mbt/turtles.mbt"
+repository = "https://github.com/moonbit-community/mootant"
 
 license = "MIT"
 
 keywords = [ "moonbit", "mutation-testing", "testing" ]
 
-description = "Mutation testing for MoonBit projects"
+description = "Mutation testing for MoonBit."
 
 preferred_target = "native"
 

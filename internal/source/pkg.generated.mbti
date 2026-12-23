@@ -1,5 +1,5 @@
-// Generated using `moon info`, DON'T EDIT IT
-package "f4ah6o/turtles/internal/source"
+// Generated file, DON'T EDIT IT
+package "moonbit-community/mootant/internal/source"
 
 import {
   "moonbitlang/lexer/basic",

@@ -4,10 +4,10 @@
 - Scope: Windows process supervision and published native-asset acceptance
 - Status: open; the consumer CI environment has an explicit helper workaround
 
-## Observed evidence
+## Observed evidence from upstream turtles.mbt
 
-- Published 0.4.7 installs from Mooncakes and mutation-tests an unrelated
-  module on Windows with Python commands blocked and no turtles checkout.
+- Upstream 0.4.7 installs from Mooncakes and mutation-tests an unrelated
+  module on Windows with Python commands blocked and no source checkout.
 - The checksum-verified Windows native asset reports version 0.4.7 and help,
   but cold runs wait after the pristine baseline's moon test passes 1/1.
 - Both initial runs reach the 600-second CLI baseline timeout.
@@ -44,4 +44,4 @@ unchanged.
    replace the existing 0.4.7 release assets.
 6. Require both registry and native-asset cold consumer fixtures to report the
    expected version, schema 3, one KILLED mutant and no other outcomes under
-   Python blocking without a turtles checkout.
+   Python blocking without a mootant checkout.

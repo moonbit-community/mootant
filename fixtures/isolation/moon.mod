@@ -1,4 +1,4 @@
-name = "f4ah6o/turtles_fixture_isolation"
+name = "moonbit-community/mootant_fixture_isolation"
 version = "0.1.0"
 
 import {

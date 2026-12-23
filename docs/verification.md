@@ -1,6 +1,6 @@
-# turtles' own verification harness
+# mootant's own verification harness
 
-turtles verifies itself with the same machinery it applies to other projects,
+mootant verifies itself with the same machinery it applies to other projects,
 plus property-based tests and an end-to-end binary check:
 
 1. **Unit tests** (`*_wbtest.mbt`) — deterministic behavior checks.
@@ -10,33 +10,32 @@ plus property-based tests and an end-to-end binary check:
    templates, UTF-8 boundary construction, mutation application, mutation
    discovery, path filtering, and config round-tripping. The property suite is
    imported `for "wbtest"` only, so production builds never depend on it.
-3. **Mutation testing** — turtles runs itself (see *Self-mutation* below).
+3. **Mutation testing** — mootant runs itself (see *Self-mutation* below).
 4. **`scripts/self_e2e.sh`** — black-box check of the built binary's JSON
    report (see *Binary e2e* below).
 
 ## Self-mutation
 
-The root `turtles.toml` is the checked-in self-verification config:
+The root `mootant.toml` is the checked-in self-verification config:
 
 ```toml
-include = ["cmd/turtles/", "internal/source/", "mutation/"]
+include = ["cmd/mootant/", "internal/source/", "mutation/"]
 ```
 
 Run it with a generous per-command timeout (each mutant pays a `moon check`
 plus `moon test` of the whole module, including the property suite):
 
 ```sh
-moon run cmd/turtles -- --dir . --timeout 300 --json target/turtles-self.json
+moon run cmd/mootant -- --dir . --timeout 300 --json target/mootant-self.json
 ```
 
 `--jobs <n>` parallelizes across warm per-worker workspaces, and `--iterate`
-reuses KILLED/UNVIABLE verdicts from a previous `.turtles/report.json` so
+reuses KILLED/UNVIABLE verdicts from a previous `.mootant/report.json` so
 repeated self-runs stay cheap.
 
-CI bounds the dogfood to `cmd/turtles/fingerprint.mbt` — a small file whose
-three mutants are deterministic kills — so the gate stays fast while still
-exercising the full pipeline: discovery, workspace copy, baseline, per-mutant
-check + test, outcome attribution, and the JSON report.
+CI selects the comparison operator in `cmd/mootant/fingerprint.mbt`.
+This exercises discovery, workspace isolation, the baseline, classification,
+test attribution and reporting with a single mutant.
 
 ### Survivors and the baseline
 
@@ -56,7 +55,7 @@ hiding production files to reach green:
 
 ## Binary e2e
 
-`scripts/self_e2e.sh` runs `moon run cmd/turtles` against `fixtures/basic`
+`scripts/self_e2e.sh` runs `moon run cmd/mootant` against `fixtures/basic`
 and validates the JSON report with `scripts/self_report.mbtx` (schema, six
 fixture mutants, zero survivors/timeouts/unviables). It catches defects unit
 tests miss — a binary that exits successfully but produces a wrong report
@@ -73,20 +72,11 @@ boundary-only run (exit `1`, validated by `scripts/verify-boundary.mbtx`), and
 a `comparison,boundary` run (both edits at every position), then tests the
 validator with `moon test scripts/verify-boundary.mbtx`.
 
-The checkout-free consumer matrix tests published 0.4.7 through both Mooncakes
-and native assets on Linux, macOS Apple Silicon, and Windows. Each consumer
-fixture starts without a build cache, with Python commands blocked. The
-Windows consumer runners temporarily rename the optional MSVC `vctip.exe`
-helper in the compiler directory of that disposable VM. The compiler and
-linker remain available. This is an explicit CI environment workaround, not
-an assertion that unmodified cold Windows environments work: 0.4.7's native
-asset timed out after a passing baseline while `vctip.exe` remained alive.
-SQM opt-out settings did not prevent the helper from running, so those
-ineffective CI settings were removed. The fixture is not pre-built and the
-CLI's process-tree timeout and cleanup checks remain enabled. The Windows
-wrapper reports process candidates and nested Moon output on a bounded
-outer deadline; it only stops the CLI process it started and its descendants.
-See [the cold-Windows follow-up](../issues/open/20261014-windows-cold-native-compiler-helper.md).
+The release workflow tests the community package and checksum-verified native
+assets without a checkout on Linux, macOS Apple Silicon and Windows. It uses
+the tag for that release. The Windows consumer job temporarily disables the
+optional MSVC `vctip.exe` helper in the disposable VM. See the
+[upstream cold-start investigation](../issues/open/20261014-windows-cold-native-compiler-helper.md).
 
 The script runs the fixture sweep twice with different `--json` targets so
 both `mkdir` flag mutants in report writing stay reachable: the first report
@@ -104,7 +94,7 @@ default `check`/`test` classification, so self-mutation cannot recurse.
 Schema `4` records, per mutant: `id`, `path`, `line`, `column`, `offset`,
 `end`, `group`, `visibility`, `original`, `replacement`, `outcome`,
 `duration_ms`, `reused`, plus optional `packages`, `killed_by`, and
-`attribution`. The report header carries `module`, `turtles_version`,
+`attribution`. The report header carries `module`, `mootant_version`,
 `moon_version`, `target`, baseline phase durations, `test_scope`, per-file
 fingerprints, `skipped_files`, and `regressions`; the summary adds `reused`,
 `kills_by_kind`, `property_only_kills`, and the public/private visibility

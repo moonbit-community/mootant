@@ -3,11 +3,11 @@
 Status: open — source-level gap; no fresh Linux-without-GNU-timeout runtime reproduction
 Priority: P1 (runtime reliability; not a P1 regression introduced by this docs PR)
 Updated: 2026-10-16 (JST)
-Scope: native turtles CLI on Linux when neither `gtimeout` nor GNU `timeout` can be used
+Scope: native mootant CLI on Linux when neither `gtimeout` nor GNU `timeout` can be used
 
 ## Evidence at current main
 
-- [`cmd/turtles/runner.mbt`](../../cmd/turtles/runner.mbt) probes `gtimeout`/`timeout`. When a helper is available, it runs Moon inside the helper's process group; when unavailable on Darwin, it uses its own process-group supervisor.
+- [`cmd/mootant/runner.mbt`](../../cmd/mootant/runner.mbt) probes `gtimeout`/`timeout`. When a helper is available, it runs Moon inside the helper's process group; when unavailable on Darwin, it uses its own process-group supervisor.
 - In the remaining non-Windows, non-Darwin branch of `run_moon_command`, `@async.with_timeout_opt` runs `moon` with `cancel_handler=@process.hard_cancel()`. That fallback only identifies the immediate process for cancellation; the source does not establish termination/reaping of compiler/test descendants. This is a source-level risk, **not** a claim that Linux orphans were reproduced.
 - Windows now runs Moon in a scoped Job Object. [`scripts/windows_smoke.py`](../../scripts/windows_smoke.py) checks native timeout and persistent descendants. [`scripts/darwin_timeout_smoke.py`](../../scripts/darwin_timeout_smoke.py) checks Darwin without GNU timeout, including descendant termination and signal cancellation.
 - [CI run 38716379298](https://github.com/gpui-mbt/turtles.mbt/actions/runs/38716379298) completed/success on the later main line for the existing matrix. Its Linux timeout test is [`scripts/timeout_smoke.py`](../../scripts/timeout_smoke.py), which **requires** GNU timeout; it does not test Linux's missing-helper path.

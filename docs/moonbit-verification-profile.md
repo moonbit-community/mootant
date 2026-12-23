@@ -1,8 +1,10 @@
 # Experimental MoonBit verification profile
 
 `scripts/verify_moon_profile.py` is an explicitly invoked **companion CLI** in
-the turtles source checkout. It is not an installed native turtles flag or a
-Mooncakes release. The companion does not alter a plain `turtles` invocation, its runtime score, report, iteration rules, or old schema-2 project ratchets. Current turtles reports use schema 4; this fixed profile still requires its separately pinned schema-3 executable.
+the mootant source checkout. It checks the native CLI's schema-4 discovery
+plan against the completed report and keeps proof evidence separate from
+the runtime mutation score. The profile requires a reviewed mootant 0.6.0
+executable and its own SHA-256 pin.
 
 The first profile is intentionally limited to the GPUI source-equivalent
 `TextRange::length`, `utf8_scalar_width`, and `utf16_scalar_width` helpers plus
@@ -33,15 +35,15 @@ is not an automatic upgrade or a generic external-command hook.
 
 Copy `verification-profiles/moonbit-composition.example.json` outside the
 source checkout and replace its placeholder with the SHA-256 of a reviewed
-turtles **schema-3** executable built from the profile’s pinned historical revision. This intentionally
-does not accept the historical schema-2 registry executable as the new profile.
+mootant **0.6.0** executable. Use the `mootant_sha256` field in the
+example profile and supply the same binary to `--mootant-bin`.
 Set `pilot_revision` to the reviewed pair present in the source project.
 
 ```sh
 python3 scripts/verify_moon_profile.py \
   --profile /absolute/reviewed-profile.json \
   --source-root /absolute/gpui-checkout \
-  --turtles-bin /absolute/pinned-schema3-turtles \
+  --mootant-bin /absolute/pinned-mootant-0.6.0 \
   --artifact-dir /absolute/new-owned-run-directory \
   --moon-home /absolute/pinned-moon-home \
   --why3 /absolute/official-why3-prefix/bin/why3 \
@@ -72,7 +74,7 @@ and wait for every process owned by that command, including descendants.
    dry-run plan must compile both production files. Declaration-level target
    attributes, ambiguous spellings, nested declarations, comment/string
    decoys and unsupported extraction syntax are rejected.
-3. The official turtles parser discovers mutations in a byte-exact helper
+3. The official mootant parser discovers mutations in a byte-exact helper
    extraction under native. Discovery is bounded **before** mutation execution.
    Helper tests include native boundaries, an independent bit-width model over
    every valid Unicode scalar, and 1,000 range-reconstruction PBT cases for each
@@ -92,7 +94,7 @@ oracle and wasm production oracle are deliberately reported separately.
 ## Read the report
 
 `verification-report.json` retains the complete discovered inventory and
-denominator, mappings, evaluated and unexecuted IDs, raw native turtles report,
+denominator, mappings, evaluated and unexecuted IDs, raw native mootant report,
 source-runtime outcomes, and proof outcomes. `PROVED` means all five actual
 goals are UNSAT. `COUNTEREXAMPLE` means actual SAT only on the changed helper's
 goal. `INCONCLUSIVE` retains the precise reason for unsupported lowering,

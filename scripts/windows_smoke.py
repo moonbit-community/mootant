@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise turtles' nested native subprocesses and fixtures on Windows."""
+"""Exercise mootant's nested native subprocesses and fixtures on Windows."""
 
 from __future__ import annotations
 
@@ -226,7 +226,7 @@ def persistent_helper_identities(
 
 
 def run_timeout_smoke(
-    turtles: str, moon: str, report: Path, env: dict[str, str]
+    mootant: str, moon: str, report: Path, env: dict[str, str]
 ) -> None:
     powershell = shutil.which("powershell.exe")
     if powershell is None:
@@ -242,7 +242,7 @@ def run_timeout_smoke(
             else report.with_name(f"{report.stem}-iterate{report.suffix}")
         )
         command = [
-            turtles, "--dir", "fixtures/timeout",
+            mootant, "--dir", "fixtures/timeout",
             "--target", "native", "--timeout", "30",
             "--fail-under", "1", "--iterate",
             "--output-dir", str(output_dir), "--json", str(attempt_report),
@@ -252,10 +252,10 @@ def run_timeout_smoke(
         attempt_env = env.copy()
         attempt_env.update(
             {
-                "TURTLES_TIMEOUT_HELPER": expected_python,
-                "TURTLES_TIMEOUT_HELPER_SCRIPT": helper_script,
-                "TURTLES_TIMEOUT_HELPER_TOKEN": token,
-                "TURTLES_TIMEOUT_HELPER_READY": str(ready_path.resolve()),
+                "MOOTANT_TIMEOUT_HELPER": expected_python,
+                "MOOTANT_TIMEOUT_HELPER_SCRIPT": helper_script,
+                "MOOTANT_TIMEOUT_HELPER_TOKEN": token,
+                "MOOTANT_TIMEOUT_HELPER_READY": str(ready_path.resolve()),
             }
         )
         process = subprocess.Popen(
@@ -347,19 +347,19 @@ def run_timeout_smoke(
             cleanup_persistent_child(ready_path, token)
 
 
-def build_turtles(moon: str, env: dict[str, str]) -> Path:
+def build_mootant(moon: str, env: dict[str, str]) -> Path:
     run(
         moon,
-        ["build", "cmd/turtles", "--target", "native"],
+        ["build", "cmd/mootant", "--target", "native"],
         0,
         "build native CLI",
         env,
     )
     build_dir = ROOT / "_build" / "native" / "debug" / "build"
-    executables = list(build_dir.rglob("turtles.exe"))
+    executables = list(build_dir.rglob("mootant.exe"))
     if len(executables) != 1:
         raise RuntimeError(
-            f"expected one native turtles.exe under {build_dir}, found {executables}"
+            f"expected one native mootant.exe under {build_dir}, found {executables}"
         )
     return executables[0].resolve()
 
@@ -373,14 +373,14 @@ def main() -> int:
         raise RuntimeError("moon was not found on PATH")
 
     env = process_environment(moon)
-    turtles = str(build_turtles(moon, env))
+    mootant = str(build_mootant(moon, env))
 
-    with tempfile.TemporaryDirectory(prefix="turtles-windows-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="mootant-windows-") as scratch:
         temp = Path(scratch)
 
         basic = temp / "basic-report.json"
         run(
-            turtles,
+            mootant,
             [
                 "--dir", "fixtures/basic",
                 "--target", "native", "--timeout", "120", "--jobs", "4",
@@ -400,7 +400,7 @@ def main() -> int:
         parallel = temp / "isolation-parallel.json"
         for report, jobs in ((sequential, 1), (parallel, 4)):
             run(
-                turtles,
+                mootant,
                 [
                     "--dir", "fixtures/isolation",
                     "--target", "native", "--timeout", "120", "--jobs", str(jobs),
@@ -422,7 +422,7 @@ def main() -> int:
         ]
 
         native_list = run(
-            turtles,
+            mootant,
             ["--dir", "fixtures/targets", "--target", "native", "--list"],
             0,
             "native target discovery",
@@ -436,7 +436,7 @@ def main() -> int:
         targets = temp / "targets-report.json"
         target_output = temp / "targets-output"
         run(
-            turtles,
+            mootant,
             [
                 "--dir", "fixtures/targets",
                 "--target", "native", "--timeout", "120", "--json", str(targets),
@@ -455,7 +455,7 @@ def main() -> int:
             for mutant in target_report["mutants"]
         )
 
-        run_timeout_smoke(turtles, moon, temp / "timeout-report.json", env)
+        run_timeout_smoke(mootant, moon, temp / "timeout-report.json", env)
 
     print(
         "Windows native subprocess, timeout iteration/cancellation, temp workspace, "

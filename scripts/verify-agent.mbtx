@@ -41,21 +41,21 @@ async fn read(path : String) -> Json {
 
 ///|
 async fn main {
-  let temp = @fs.tmpdir(prefix="turtles-agent")
+  let temp = @fs.tmpdir(prefix="mootant-agent")
   defer @async.protect_from_cancel(() => @fs.rmdir(temp, recursive=true))
   let args = @env.args()
   let exe = if args.length() == 2 {
     args[1]
   } else {
-    guard @process.run("moon", ["build", "--target", "native", "cmd/turtles"]) ==
+    guard @process.run("moon", ["build", "--target", "native", "cmd/mootant"]) ==
       0 else {
       fail("build failed")
     }
     @env.current_dir().unwrap() +
-    "/_build/native/debug/build/cmd/turtles/turtles.exe"
+    "/_build/native/debug/build/cmd/mootant/mootant.exe"
   }
   let root = temp + "/module"
-  let out = root + "/.turtles"
+  let out = root + "/.mootant"
   let report = out + "/report.json"
   let status = out + "/last-run.json"
   @fs.mkdir(root)
@@ -102,6 +102,7 @@ async fn main {
   guard read(before)
     is {
       "run_id": String(prior),
+      "mootant_version": String(_),
       "diagnostics": { "manifest": String(manifest), .. },
       "verification": "attention",
       "summary": { "survived": 2, .. },
@@ -118,6 +119,25 @@ async fn main {
       ..
     } &&
     commands.length() >= 7,
+  )
+  // A report from another producer can have matching source and mutant IDs.
+  let foreign = temp + "/foreign.json"
+  @fs.write_file(
+    foreign,
+    @fs.read_file(before)
+    .text()
+    .replace_all(old="mootant_version", new="other_version"),
+  )
+  let rejected = command(
+    exe,
+    temp,
+    [
+      "--list", "--rerun-survivors", "--from-report", foreign, "--format", "json",
+    ],
+    2,
+  )
+  assert_true(
+    @json.parse(rejected) is { "event": "error", "execution": "failed", .. },
   )
   let replay = temp + "/replay"
   @fs.mkdir(replay)
@@ -203,7 +223,7 @@ async fn main {
   )
   // A rejected writer must not mark the owner's run failed or touch its report.
   let owned = @fs.read_file(status).binary()
-  let lock = @fs.open(out + "/.turtles.lock", mode=ReadWrite)
+  let lock = @fs.open(out + "/.mootant.lock", mode=ReadWrite)
   assert_true(lock.try_lock(Exclusive))
   let contested = command(exe, temp, ["--format", "json"], 2)
   lock.close()
@@ -213,7 +233,7 @@ async fn main {
   assert_eq(@fs.read_file(status).binary(), owned)
   // Reserve the export staging file to force failure after canonical publication.
   let destination = temp + "/blocked.json"
-  @fs.write_file(destination + ".turtles-next", "untouched")
+  @fs.write_file(destination + ".mootant-next", "untouched")
   let failed_export = @json.parse(
     command(exe, temp, ["--format", "json", "--json", destination], 2),
   )
@@ -227,7 +247,7 @@ async fn main {
       ..
     },
   )
-  assert_eq(@fs.read_file(destination + ".turtles-next").text(), "untouched")
+  assert_eq(@fs.read_file(destination + ".mootant-next").text(), "untouched")
   assert_true(
     read(status)
     is {

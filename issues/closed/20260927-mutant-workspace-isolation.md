@@ -4,7 +4,7 @@
 - Previous record: implemented
 - GitHub issue: #9
 - Origin: current codebase review
-- Affected area: `cmd/turtles/runner.mbt`
+- Affected area: `cmd/mootant/runner.mbt`
 - Related task: `20260927-temp-workspace-copy-fidelity.md`
 
 ## Problem

@@ -74,7 +74,7 @@ test "unshare requires stable inputs, a prior read on this path and an expressio
 ///|
 test "unshare respects skip markers and treats callback inputs as local to their declaration" {
   let source =
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn skip(f : () -> Int) { let r = f(); (r, r) }
     #|fn global() { let r = f(); (r, r) }
     #|fn local(f : () -> Int) { let r = f(); (r, r) }

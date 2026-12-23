@@ -3,23 +3,23 @@ test "force moves a demand across a thunk boundary and preserves enclosing calls
   let source =
     #|// 🐢
     #|pub fn later(cell : Lazy[Int]) {
-    #|  let turtles_forced = 2
-    #|  suspend(() => cell.force() + turtles_forced)
+    #|  let mootant_forced = 2
+    #|  suspend(() => cell.force() + mootant_forced)
     #|}
   let rows = @mutation.scan("lazy.mbt", source, enabled=g => g == Force).mutations
   assert_eq(rows.length(), 1)
   let edit = rows[0]
   assert_eq(
     (edit.line, edit.original),
-    (4, "() => cell.force() + turtles_forced"),
+    (4, "() => cell.force() + mootant_forced"),
   )
   assert_eq(
     edit.replacement,
-    "({ let turtles_forced_ = cell.force(); () => turtles_forced_ + turtles_forced })",
+    "({ let mootant_forced_ = cell.force(); () => mootant_forced_ + mootant_forced })",
   )
   assert_true(edit.visibility is Public)
   let changed = @mutation.apply_mutation(source, edit)
-  assert_true(changed.contains("suspend(({ let turtles_forced_"))
+  assert_true(changed.contains("suspend(({ let mootant_forced_"))
   ignore(@mutation.scan(edit.path, changed))
   assert_true(
     @mutation.scan(edit.path, source).mutations.all(m => m.group != Force),
@@ -94,7 +94,7 @@ test "force ignores ordinary calls, complex receivers, shared demand and scope e
     assert_true(rows.is_empty(), msg=body)
   }
   let source =
-    #|// turtles: skip
+    #|// mootant: skip
     #|fn never(x : Lazy[Int]) { fn() { x.force() } }
   assert_true(
     @mutation.scan("attr.mbt", source, enabled=g => g == Force).mutations.is_empty(),

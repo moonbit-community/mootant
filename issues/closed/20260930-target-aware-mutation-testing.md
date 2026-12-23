@@ -2,13 +2,13 @@
 
 - Status: closed (triaged 2026-10-02)
 - Previous record: done (2026-09-30) — P0 implemented; see "Completion record"
-- Origin: `f4ah6o/duckdb.mbt` dogfood review (2026-09-30), turtles baseline `598820c1`
-- Affected area: `cmd/turtles/` (config, runner, plan, report, iterate, main), `fixtures/`, `README.md`
+- Origin: `f4ah6o/duckdb.mbt` dogfood review (2026-09-30), mootant baseline `598820c1`
+- Affected area: `cmd/mootant/` (config, runner, plan, report, iterate, main), `fixtures/`, `README.md`
 - Primary dogfood target: `f4ah6o/duckdb.mbt`
 
 ## Problem
 
-turtles currently classifies every mutant with fixed commands:
+mootant currently classifies every mutant with fixed commands:
 
 ```text
 moon check
@@ -32,13 +32,13 @@ There is no way to select a Moon backend. That is a correctness gap for real mod
 
 Moon's current build model selects files by backend. A file omitted from `targets` is active for all conditions, while files listed in `targets` are compiled only when the selected backend satisfies their condition. `moon check` and `moon test` both accept `--target`; `--target all` expands across the standard backends.
 
-With the current turtles behavior, a mutant can be discovered in a backend-specific file but never compiled by the backend chosen implicitly by Moon. Such a mutant can be reported as `SURVIVED` even though no test actually observed the mutated code.
+With the current mootant behavior, a mutant can be discovered in a backend-specific file but never compiled by the backend chosen implicitly by Moon. Such a mutant can be reported as `SURVIVED` even though no test actually observed the mutated code.
 
 A second correctness risk is `--iterate`: target selection is not recorded today, so a future target-aware implementation must not reuse a KILLED/UNVIABLE verdict produced under a different backend.
 
 ## Goals
 
-1. Let users select the Moon backend turtles uses for baseline, check, test, and `--affected` planning.
+1. Let users select the Moon backend mootant uses for baseline, check, test, and `--affected` planning.
 2. Exclude mutants in files Moon does not compile for that explicit target instead of treating them as survivors.
 3. Keep Moon itself as the authority for conditional file selection; do not implement a second parser/evaluator for `moon.pkg` target expressions.
 4. Make target selection part of the report and `--iterate` reuse identity.
@@ -51,7 +51,7 @@ A second correctness risk is `--iterate`: target selection is not recorded today
 - Arbitrary target subsets in one invocation (for example native+js but not wasm).
 - Merging several separately-produced target reports into one score.
 - Changing Moon's conditional-compilation semantics.
-- Making `duckdb.mbt` itself depend on turtles or adding turtles configuration to it.
+- Making `duckdb.mbt` itself depend on mootant or adding mootant configuration to it.
 
 Declaration-level `#cfg` should be tracked separately: the dry-run plan can prove that a file is active, but not that every declaration inside that file is active for the selected backend.
 
@@ -66,10 +66,10 @@ Add:
 Examples:
 
 ```sh
-turtles --dir . --target native
-turtles --dir . --target js
-turtles --dir . --target all
-turtles --dir . --target native --affected
+mootant --dir . --target native
+mootant --dir . --target js
+mootant --dir . --target all
+mootant --dir . --target native --affected
 ```
 
 Implementation rules:
@@ -77,9 +77,9 @@ Implementation rules:
 - Store the value as `Config.target : String?`.
 - No `--target` keeps the current command lines and current discovery semantics.
 - With an explicit target, append `--target <TARGET>` consistently to every relevant Moon invocation.
-- Do not maintain a turtles-owned list of valid backend names. Reject only a missing/empty CLI value; let the installed Moon version validate the target. This avoids turtles lagging behind Moon when target names evolve.
+- Do not maintain a mootant-owned list of valid backend names. Reject only a missing/empty CLI value; let the installed Moon version validate the target. This avoids mootant lagging behind Moon when target names evolve.
 - Repeating `--target` is an argument error in P0.
-- `--target all` is the supported way to ask Moon to exercise all of its standard backends in one turtles run.
+- `--target all` is the supported way to ask Moon to exercise all of its standard backends in one mootant run.
 
 ## Command propagation
 
@@ -110,7 +110,7 @@ not a separate execution path.
 
 ## Active-source discovery
 
-Do **not** parse `moon.pkg` / `moon.pkg.json` target expressions in turtles.
+Do **not** parse `moon.pkg` / `moon.pkg.json` target expressions in mootant.
 
 Reuse the existing dry-run plan mechanism and extend it to collect source files from Moon's own `moonc build-package ...` command lines.
 
@@ -174,7 +174,7 @@ This keeps “not compiled for this backend” distinct from:
 
 Do not run target-plan discovery in the user's working tree.
 
-Today `load_test_plan` intentionally runs inside the pristine temporary reference. Preserve that safety property because even a dry-run can involve dependency/build-system setup outside turtles' control.
+Today `load_test_plan` intentionally runs inside the pristine temporary reference. Preserve that safety property because even a dry-run can involve dependency/build-system setup outside mootant's control.
 
 Refactor workspace preparation so the same reference tree can be used for:
 
@@ -283,7 +283,7 @@ the same rules:
   `properties/` as current results
 - the generated witness harness is appended to the temporary copy of the
   file defining the function, so it inherits that file's `targets`
-  applicability from Moon; turtles does not evaluate target conditions
+  applicability from Moon; mootant does not evaluate target conditions
   itself, and `--target all` does not compile the harness for backends
   where the function does not exist
 
@@ -302,7 +302,7 @@ Required E2E assertions:
 ### native
 
 ```sh
-turtles --dir fixtures/targets --target native --list
+mootant --dir fixtures/targets --target native --list
 ```
 
 - lists common + native mutations
@@ -313,7 +313,7 @@ A full native run classifies the common/native mutants and reports js-only candi
 ### js
 
 ```sh
-turtles --dir fixtures/targets --target js --list
+mootant --dir fixtures/targets --target js --list
 ```
 
 - lists common + js mutations
@@ -322,7 +322,7 @@ turtles --dir fixtures/targets --target js --list
 ### all
 
 ```sh
-turtles --dir fixtures/targets --target all --list
+mootant --dir fixtures/targets --target all --list
 ```
 
 - union contains common + native + js mutations
@@ -367,7 +367,7 @@ Expected behavior:
 4. entries whose `moon.pkg` condition can never match any selected backend are reported as target-inactive rather than becoming false survivors
 5. a full run on any target is attempted only when that target's external runtime requirements are installed (for example native DuckDB libraries or JS runtime dependencies)
 
-The dogfood step should not modify `duckdb.mbt`; it validates turtles against a real multi-backend consumer.
+The dogfood step should not modify `duckdb.mbt`; it validates mootant against a real multi-backend consumer.
 
 ## Acceptance criteria
 
@@ -413,20 +413,20 @@ moon -C fixtures/empty test
 New E2E:
 
 ```sh
-turtles --dir fixtures/targets --target native --list
-turtles --dir fixtures/targets --target js --list
-turtles --dir fixtures/targets --target all --list
-turtles --dir fixtures/targets --target native
-turtles --dir fixtures/targets --target js
+mootant --dir fixtures/targets --target native --list
+mootant --dir fixtures/targets --target js --list
+mootant --dir fixtures/targets --target all --list
+mootant --dir fixtures/targets --target native
+mootant --dir fixtures/targets --target js
 ```
 
 Dogfood (environment permitting):
 
 ```sh
 cd /path/to/duckdb.mbt
-turtles --dir . --target native --list
-turtles --dir . --target js --list
-turtles --dir . --target all --list
+mootant --dir . --target native --list
+mootant --dir . --target js --list
+mootant --dir . --target all --list
 ```
 
 ## Completion record
@@ -435,7 +435,7 @@ Implemented on top of PR #24 (which already provided `--target` parsing,
 propagation to check/test/`--affected`, `target` in the report, and
 cross-target `--iterate` refusal).
 
-- **Moon-side target ownership**: removed turtles' backend whitelist —
+- **Moon-side target ownership**: removed mootant's backend whitelist —
   any non-empty `--target` value forwards to moon, which validates it.
   Repeating `--target` is an argument error. One `moon_args` helper
   (runner.mbt) builds every moon argv, kept deliberately simple so the
@@ -469,7 +469,7 @@ cross-target `--iterate` refusal).
   the current fingerprint map wholesale (`fingerprints_match` in
   `iterate.mbt`, checked once in `iterate_reuse` and enforced per row in
   `prior_reusable_outcome`). A changed test file, `moon.pkg` /
-  `moon.mod` / `turtles.toml`, or an added/removed source file refuses
+  `moon.mod` / `mootant.toml`, or an added/removed source file refuses
   every row — not just a change to the mutated file.
 - **`--affected`**: consumes `moon_plan.test_plan` from the same
   target-aware dry run; its fallback is `moon test --target <T>` because
@@ -503,7 +503,7 @@ cross-target `--iterate` refusal).
   kills both actives, reports `inactive_mutants: 1`,
   `inactive_files: ["js_only.mbt"]`, score 100; `--target js --iterate`
   against the native output dir reuses `0/3` verdicts.
-- **Dogfood** on `f4ah6o/duckdb.mbt` (`turtles --dir . --target … --list`,
+- **Dogfood** on `f4ah6o/duckdb.mbt` (`mootant --dir . --target … --list`,
   2031 discovered mutants): `--target native` lists 1558 active + 473
   inactive across 7 files (`*_js.mbt`, `duckdb_unsupported.mbt`, the two
   state-machine files); `--target js` lists 1525 + 506 inactive across

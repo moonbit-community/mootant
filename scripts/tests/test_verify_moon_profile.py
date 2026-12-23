@@ -17,7 +17,7 @@ class ProfileTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.profile = {"schema": 1, "profile": V.PROFILE, "pilot_revision": "e58e2e2", "target": "wasm", "runtime_packages": ["text", "controls/text_field"],
-                        "max_mutants": 64, "timeout_seconds": 60, "turtles_sha256": "a" * 64}
+                        "max_mutants": 64, "timeout_seconds": 60, "mootant_sha256": "a" * 64}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -27,7 +27,7 @@ class ProfileTests(unittest.TestCase):
         p.write_text(json.dumps(self.profile))
         self.assertEqual(V.load_profile(p), self.profile)
         for key, bad in (("schema", True), ("target", "native"), ("max_mutants", 65), ("max_mutants", 0),
-                         ("timeout_seconds", 301), ("runtime_packages", []), ("turtles_sha256", ""), ("pilot_revision", "future-unreviewed")):
+                         ("timeout_seconds", 301), ("runtime_packages", []), ("mootant_sha256", ""), ("pilot_revision", "future-unreviewed")):
             with self.subTest(key=key, bad=bad):
                 p.write_text(json.dumps({**self.profile, key: bad}))
                 with self.assertRaises(ValueError):
@@ -156,7 +156,7 @@ class ProfileTests(unittest.TestCase):
             V.execute(args)
         self.assertEqual(report.read_text(), '{"ok":true,"old":true}')
 
-    def test_turtles_report_forgery_and_reuse_fail_closed(self):
+    def test_mootant_report_forgery_and_reuse_fail_closed(self):
         helper = self.root / "helper"
         helper.mkdir()
         extracted = b"pub fn f(x : Int) -> Int { x - 1 }\n"
@@ -165,9 +165,17 @@ class ProfileTests(unittest.TestCase):
         offset = extracted.index(b"-")
         row = {"path": "implementation.mbt", "offset": offset, "end": offset+1, "original": "-", "replacement": "+", "group": "arithmetic", "line": 1, "column": offset+1, "visibility": "public", "outcome": "SURVIVED", "reused": False, "duration_ms": "1"}
         row["id"] = "m-" + V.fnv(f'implementation.mbt\0{offset}\0{offset+1}\0-\0+\0arithmetic'.encode())
-        report = {"schema": 3, "turtles_version": "0.4.0", "module": str(helper), "target": "native", "test_scope": "module", "skipped_files": [], "inactive_mutants": 0, "inactive_files": [], "files": {p.name: V.fnv(p.read_bytes()) for p in helper.iterdir()}, "mutants": [row], "summary": {"killed": 0, "survived": 1, "timeout": 0, "unviable": 0, "reused": 0}}
-        self.assertEqual(len(V.audit_turtles(report, helper, extracted, 64)), 1)
-        corruptions = [lambda r: r.update(schema=2), lambda r: r.update(schema=True), lambda r: r.update(inactive_mutants=False),
+        scope = {"version": 1, "scope": "configured", "discovered": 1, "selected": 1,
+                 "classified": 1, "diff_excluded": 0, "shard_excluded": 0, "target_inactive": 0}
+        report = {"schema": 4, "mootant_version": "0.6.0", "execution": "completed", "selection": scope, "module": str(helper), "target": "native", "test_scope": "module", "skipped_files": [], "inactive_mutants": 0, "inactive_files": [], "files": {p.name: V.fnv(p.read_bytes()) for p in helper.iterdir()}, "mutants": [row], "summary": {"killed": 0, "survived": 1, "timeout": 0, "unviable": 0, "reused": 0}}
+        self.assertEqual(len(V.audit_mootant(report, helper, extracted, 64)), 1)
+        plan = {**report, "execution": "listed", "selection": {**scope, "classified": 0}, "skipped_blocks": []}
+        self.assertEqual(V.audit_mootant_plan(plan, helper, 64), [V.mutation_record(row)])
+        with self.assertRaises(ValueError):
+            V.audit_mootant_plan({**plan, "skipped_blocks": [{"path": "implementation.mbt", "line": 1}]}, helper, 64)
+        corruptions = [lambda r: r.update(schema=3), lambda r: r.update(execution="listed"),
+                       lambda r: r["selection"].update(scope="ids"), lambda r: r.update(mootant_version="0.4.0"),
+                       lambda r: r.update(schema=2), lambda r: r.update(schema=True), lambda r: r.update(inactive_mutants=False),
                        lambda r: r.update(mutants=[]), lambda r: r["mutants"].append(copy.deepcopy(r["mutants"][0])),
                        lambda r: r["mutants"][0].update(reused=True), lambda r: r["mutants"][0].update(id="forged"),
                        lambda r: r["files"].update({"implementation.mbt": "old"}), lambda r: r["mutants"][0].update(outcome="FAKE"),
@@ -176,7 +184,7 @@ class ProfileTests(unittest.TestCase):
             candidate = copy.deepcopy(report)
             corrupt(candidate)
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
-                V.audit_turtles(candidate, helper, extracted, 64)
+                V.audit_mootant(candidate, helper, extracted, 64)
 
     def test_runtime_failure_needs_concrete_test_json(self):
         def fake_run(command, cwd, env, log, timeout):
@@ -231,13 +239,13 @@ class ProfileTests(unittest.TestCase):
             (template / name).write_text("fixed fixture " + name)
             fixed[name] = V.sha(template / name)
         (template / "proof-toolchain.lock.json").write_text('{"unreviewed":true}')
-        binary, why3, solver = (self.root / name for name in ("turtles", "why3", "z3"))
+        binary, why3, solver = (self.root / name for name in ("mootant", "why3", "z3"))
         for path in (binary, why3, solver):
             path.write_text("must not execute")
         profile = self.root / "profile.json"
-        profile.write_text(json.dumps({**self.profile, "turtles_sha256": V.sha(binary)}))
+        profile.write_text(json.dumps({**self.profile, "mootant_sha256": V.sha(binary)}))
         args = SimpleNamespace(source_root=source, moon_home=self.root, artifact_dir=self.root / "attempt", profile=profile,
-                               turtles_bin=binary, why3=why3, solver=solver)
+                               mootant_bin=binary, why3=why3, solver=solver)
         with patch.dict(V.FIXED, fixed), patch.object(V, "load_producer", return_value=SimpleNamespace()), patch.object(V, "run", side_effect=AssertionError("unexpected execution")):
             self.assertEqual(V.execute(args), 2)
         result = V.read_json(self.root / "attempt/verification-report.json")
@@ -258,11 +266,11 @@ class ProfileTests(unittest.TestCase):
             row = {"killed_by": [{**kill, "counterexample": witness}]}
             self.assertEqual(V.regression_replay(candidate, row, source, campaign, Path("/moon"), {}, {})["status"], "unsupported")
         def fake_runtime(moon, root, env, out, target, packages, timeout):
-            text = (root / "text/turtles_counterexample_regression_wbtest.mbt").read_text()
+            text = (root / "text/mootant_counterexample_regression_wbtest.mbt").read_text()
             self.assertIn("start: 2147483647, end: 2147483647", text)
             mutated = out.name == "regression-remutated"
             self.assertIn("self.end + self.start" if mutated else "self.end - self.start", (root / "text/range.mbt").read_text())
-            return {"outcome": "KILLED" if mutated else "SURVIVED", "killed_by": [{"test_name": "turtles deterministic shrunk range regression", "filename": "turtles_counterexample_regression_wbtest.mbt"}] if mutated else []}
+            return {"outcome": "KILLED" if mutated else "SURVIVED", "killed_by": [{"test_name": "mootant deterministic shrunk range regression", "filename": "mootant_counterexample_regression_wbtest.mbt"}] if mutated else []}
         with patch.object(V, "runtime", fake_runtime):
             replay = V.regression_replay(candidate, {"killed_by": [kill]}, source, campaign, Path("/moon"), {}, {"target": "wasm", "runtime_packages": ["text"], "timeout_seconds": 1})
             self.assertEqual(replay["status"], "replayed")
