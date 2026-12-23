@@ -1,15 +1,18 @@
 # Offline PR annotations
 
-`scripts/pr_annotations.py` converts a completed mootant schema-4
-`--in-diff` report into JSON using the Python standard library. Try it with
-the checked-in synthetic fixtures from the repository root.
+The native MoonBit package `scripts/pr_annotations` converts a completed
+mootant schema-4 `--in-diff` report into JSON. Run it from the repository
+root with the checked-in synthetic fixtures.
 
 ```sh
-python3 scripts/pr_annotations.py \
+moon run scripts/pr_annotations -- \
   --report scripts/tests/fixtures/pr_annotations/completed.json \
   --manifest scripts/tests/fixtures/pr_annotations/trusted-completed.json \
   --annotation-cap 10
 ```
+
+Run `moon test --target native scripts/pr_annotations` for the validator tests.
+The [CLI examples](../e2etests/annotations.md) check the output streams and exit codes.
 
 The CLI writes one JSON object to stdout on success. An input or validation
 error exits 2 with a diagnostic on stderr and empty stdout. The explicit cap

@@ -1,34 +1,44 @@
 # mootant's own verification harness
 
-mootant verifies itself with the same machinery it applies to other projects,
-plus property-based tests and an end-to-end binary check:
+Choose the smallest check that can observe the behavior you changed.
 
-1. **Unit tests** (`*_wbtest.mbt`) — deterministic behavior checks.
-2. **Official QuickCheck PBT** (`*_pbt_wbtest.mbt`) —
-   `moonbitlang/core/quickcheck` `@quickcheck.check` properties over pure
-   invariants: fingerprints and identity tuples, kill attribution, regression
-   templates, UTF-8 boundary construction, mutation application, mutation
-   discovery, path filtering, and config round-tripping. The property suite is
-   imported `for "wbtest"` only, so production builds never depend on it.
-3. **Mutation testing** — mootant runs itself (see *Self-mutation* below).
-4. **`scripts/self_e2e.sh`** — black-box check of the built binary's JSON
-   report (see *Binary e2e* below).
+- Use `moon test --target native` for unit tests, property tests and offline
+  PR annotation validation.
+- Use [mooncram](https://github.com/moonbit-community/mooncram) for command
+  output, stream separation and exit codes. The executable packages are
+  native. Run from the directory containing `moon.mod`.
+- Use standalone `.mbtx` scripts for fresh workspaces, repeated invocations,
+  JSON comparisons and checks that change the test suite between runs.
+
+```sh
+moonx moonbit-community/mooncram@0.1.3 check e2etests --color never
+moonx moonbit-community/mooncram@0.1.3 test e2etests --target native --timeout-ms 120000 --color never
+```
+
+The [CLI examples](../e2etests/cli.md) match the stable parts of the help,
+selection and recheck output. The [annotation examples](../e2etests/annotations.md)
+check both success and rejected input. Review snapshot changes by hand.
+The fixture source files and attested JSON use LF on all platforms because
+mutation IDs use byte offsets and the digest covers the exact report bytes.
 
 ## Checks on pushes and pull requests
 
 [Check](../.github/workflows/ci.yml) uses the stable MoonBit toolchain.
 Linux, macOS and Windows run `moon check --target native --deny-warn` and
-`moon test --target native`. Linux also runs the following checks.
+`moon test --target native`. Linux also runs the mooncram commands above and the following checks.
 
 | Command | Coverage |
 | --- | --- |
 | `moon fmt --check` and `moon fmt --check scripts/*.mbtx` | Module and standalone script formatting |
 | `moon info --target native` and `git diff --exit-code -- '*.mbti'` | Generated interfaces match the checkout |
 | `moon test scripts/self_report.mbtx` and `moon test scripts/verify-boundary.mbtx` | Report validator tests |
-| `sh scripts/self_e2e.sh` | Basic fixture and report paths |
+| `moon test scripts/release-tag.mbtx` | Package name, numeric versions, existing Git tags and release commit |
+| `moon run scripts/self_report.mbtx -- --self` | Basic fixture and report exports |
 | `moon run scripts/verify-agent.mbtx` | Agent output, diagnostics, timeouts and exact rechecks |
 | `moon run scripts/verify-diff-selection.mbtx` | Diff selection and agreement with the preview |
 | `moon run scripts/verify-semantic.mbtx` | Opt-in operators and detection after strengthening tests |
+| `moon run scripts/verify-pbt.mbtx` | Amplification, controls and target isolation |
+| `moon run scripts/verify-timeout.mbtx` | GNU timeout, the score gate and iteration |
 | `moon package --list` | Package validation and file inventory |
 
 The [manual release workflow](../.github/workflows/publish-native.yml) calls
@@ -72,38 +82,31 @@ hiding production files to reach green:
   without mutations, which the fixture sweep never produces. Document
   confirmed-equivalent survivors here.
 - **Test gap** — the mutant changes observable behavior no test asserts on.
-  Add coverage in `*_wbtest.mbt` (or extend `scripts/self_e2e.sh` assertions
-  for binary-level behavior) rather than excluding the file.
+  Add a unit test or extend the CLI examples and report checks.
 - **Unobservable** — purely cosmetic output mutations (progress counters,
   formatting) that no gate observes. Tolerable; document them here.
 
-## Binary e2e
+## Binary checks
 
-`scripts/self_e2e.sh` runs `moon run cmd/mootant` against `fixtures/basic`
-and validates the JSON report with `scripts/self_report.mbtx` (schema, six
-fixture mutants, zero survivors/timeouts/unviables). It catches defects unit
-tests miss — a binary that exits successfully but produces a wrong report
-fails the assertions. This E2E uses only MoonBit and POSIX shell, not Python.
-Run `moon test scripts/self_report.mbtx` to test the standalone MoonBit report
-validator independently.
+`moon run scripts/self_report.mbtx -- --self` exercises `fixtures/basic` twice
+with a private output directory. One JSON export goes into an existing
+directory and the other into a new nested directory. Both must match the
+canonical report and show six kills. The fixed fixture prevents recursive
+self-mutation. Pass a report path instead of `--self` to check an existing
+export.
 
-The opt-in `boundary` group has its own binary check. `fixtures/boundary`
-declares four comparisons: two are tested strictly around the threshold and
-two exactly at it, so under `--operators boundary` the equality-only mutants of
-the first pair survive and the second pair are killed. The agent test exercises
-that workflow on a temporary copy. To run the standalone boundary validator
-against a report, use the [development commands](../README.md#development).
+The boundary fixture has four comparison sites. Only two existing tests
+exercise equality. The agent check adds assertions on a private copy and
+verifies that both previously surviving IDs are killed by the new test.
+See the [development commands](../README.md#development) for running the
+standalone boundary report validator.
 
-The self-verification script runs the fixture sweep twice with different `--json` targets so
-both `mkdir` flag mutants in report writing stay reachable: the first report
-lands in an existing directory (a dropped `allow_exist=true` fails), the
-second in a nested non-existent directory (a dropped `recursive=true` fails).
-
-Because the script targets the *current* working directory's binary, running
-it inside a mutated workspace — as a custom gate command once per-mutant
-command gates exist — rebuilds and exercises the *mutated* binary. The
-fixture path is hard-coded inside the script and the inner run uses the
-default `check`/`test` classification, so self-mutation cannot recurse.
+The GNU timeout check requires `timeout` or `gtimeout` from GNU coreutils.
+It runs a finite control and a hanging mutation twice with a 15-second
+per-command timeout. Each run must score 50%, fail the 100% threshold and
+report the test phase for the timeout. Only the finite kill is reusable.
+The timeout and PBT scripts accept an optional prebuilt executable after
+`--` and otherwise build `cmd/mootant` once.
 
 ## JSON report schema
 
@@ -127,11 +130,19 @@ invalidates reuse.
 
 ## PBT regression acceptance
 
-`python3 scripts/pbt_acceptance.py` checks amplified kill provenance, an
+`moon run scripts/verify-pbt.mbtx` checks amplified kill provenance, an
 amplified pristine control, individual/combined flags, source and manifest
 restoration, property live lists, and native/js/wasm/wasm-gc/all target isolation.
 Amplification-derived verdicts are always rerun by `--iterate`, regardless of
 factor. Amplification only rewrites qualified core QuickCheck imports visible
 to each source/test/white-box scope. Bare names are conservatively left alone.
 If the amplified original fails or times out, a warning identifies the mutant
-and amplification leaves its original verdict unchanged.
+and amplification leaves its original verdict unchanged. The target checks
+need Node.js for the JS backend.
+
+## Optional Python tools
+
+The normal checks and release workflow use no Python commands. The platform-specific
+process-tree probes in `scripts/darwin_timeout_smoke.py` and
+`scripts/windows_smoke.py`, their Windows Job Object support and the
+[proof companion](moonbit-verification-profile.md) still use Python.

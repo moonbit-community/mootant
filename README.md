@@ -330,15 +330,15 @@ only three GPUI range/Unicode helpers. It keeps runtime kills and actual proof
 counterexamples separate and does not change the native default command or
 existing reports. See [the bounded profile and its limitations](docs/moonbit-verification-profile.md).
 
-The native engine checks are:
+Run the native engine checks and CLI examples from the repository root.
 
 ```sh
 moon update
 moon fmt --check
 moon check --target native --deny-warn
 moon test --target native
-moon -C fixtures/basic test
-moon run cmd/mootant -- --dir fixtures/basic --timeout 30
+moonx moonbit-community/mooncram@0.1.3 test e2etests --target native --timeout-ms 120000
+moon run scripts/self_report.mbtx -- --self
 moon -C fixtures/boundary test
 moon run cmd/mootant -- --dir fixtures/boundary --operators boundary --timeout 60 \
   --json /tmp/boundary-report.json || test $? -eq 1
@@ -349,9 +349,12 @@ moon run scripts/verify-boundary.mbtx -- /tmp/boundary-report.json
 
 [Check](.github/workflows/ci.yml) runs on pushes to `main`, pull requests and
 manual runs. It checks and tests the native backend on Linux, macOS and
-Windows. The Linux job also checks formatting, generated interfaces, CLI
-behavior and package contents. See the [verification guide](docs/verification.md)
-for the individual checks.
+Windows. Linux runs the [CLI examples](e2etests/cli.md), validates the
+generated interfaces and package, and uses MoonBit scripts for mutation,
+recheck, PBT and timeout scenarios. The regular workflows need no Python
+interpreter. See the [verification guide](docs/verification.md) for individual
+commands and the [offline PR annotation guide](docs/offline-pr-annotations.md)
+for validating a completed diff report.
 
 ## Publishing a release
 

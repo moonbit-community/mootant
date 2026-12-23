@@ -77,25 +77,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon update
       - id: version
         name: Check package and release tag
         shell: bash
         run: |
-          test "$(awk -F'"' '/^name *=/ {print $2}' moon.mod)" = moonbit-community/mootant
-          version=$(awk -F'"' '/^version *=/ {print $2}' moon.mod)
-          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Expected a numeric X.Y.Z version in moon.mod"
-            exit 1
-          fi
-          existing=$(git tag --list "v$version")
-          if [[ -n "$existing" ]]; then
-            echo "::error::Tag v$version already exists. Bump the version before publishing."
-            exit 1
-          fi
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "Validated moonbit-community/mootant@$version for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !inputs.dry_run }}
-        run: moon update
+          tag=$(moon run scripts/release-tag.mbtx)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Validated moonbit-community/mootant $tag for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish to Mooncakes
         if: ${{ !inputs.dry_run }}
         shell: bash

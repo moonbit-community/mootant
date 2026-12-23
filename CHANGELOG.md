@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Run CLI examples with mooncram and the PBT, GNU timeout, self-test and release tag checks with MoonBit scripts.
+- The offline annotation command is now `moon run scripts/pr_annotations --` with the same report, manifest and cap options. See the [migration guide](docs/offline-pr-annotations.md).
+
 ## 0.6.0
 
 The MoonBit community maintains [mootant](https://github.com/moonbit-community/mootant) as an independent fork of [turtles.mbt](https://github.com/gpui-mbt/turtles.mbt). This release introduces a separate package and CLI alongside substantial changes to mutation discovery, batch execution and agent feedback.

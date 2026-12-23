@@ -1,0 +1,296 @@
+----
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+}
+----
+
+///|
+/// Each invocation exports to a fresh file. Only the canonical report in
+/// the shared output directory participates in iteration.
+struct Suite {
+  exe : String
+  temp : String
+  mut attempt : Int32
+}
+
+///|
+struct Run {
+  rows : Array[Json]
+  report : Json
+  log : String
+}
+
+///|
+async fn snapshot(dir : String) -> Map[String, Bytes] {
+  let files = Map([])
+  for name in @fs.readdir(dir) {
+    if name == "_build" || name.has_prefix(".") {
+      continue
+    }
+    let path = dir + "/" + name
+    if @fs.kind(path, follow_symlink=false) is Directory {
+      for child, bytes in snapshot(path) {
+        files[name + "/" + child] = bytes
+      }
+    } else if name.has_suffix(".mbt") ||
+      name.has_suffix(".mbt.md") ||
+      name
+      is ("moon.mod"
+      | "moon.mod.json"
+      | "moon.pkg"
+      | "moon.pkg.json"
+      | "mootant.toml") {
+      files[name] = @fs.read_file(path).binary()
+    }
+  }
+  files
+}
+
+///|
+async fn Suite::run(
+  self : Suite,
+  dir : String,
+  out : String,
+  flags : Array[String],
+) -> Run {
+  self.attempt += 1
+  let stem = self.temp + "/run-\{self.attempt}"
+  let before = snapshot(dir)
+  let output = @process.redirect_to_file(stem + ".log")
+  let code = @process.run(
+    self.exe,
+    [
+      "--dir",
+      dir,
+      "--output-dir",
+      out,
+      "--json",
+      stem + ".json",
+      "--timeout",
+      "120",
+    ] +
+    flags,
+    stdout=output,
+    stderr=output,
+  )
+  let log = @fs.read_file(stem + ".log").text()
+  guard code is (0 | 1) else { fail("mootant exited \{code}: \{log}") }
+  guard snapshot(dir) == before else { fail("analysis changed inputs: \{log}") }
+  let report = @json.parse(@fs.read_file(stem + ".json").text())
+  guard report
+    is {
+      "schema": 4,
+      "execution": "completed",
+      "mutants": Array(rows),
+      "quality_exit_code": Number(quality, ..),
+      "skipped_files": [],
+      ..
+    } &&
+    quality == code.to_double() &&
+    !rows.is_empty() else {
+    fail("invalid PBT result: \{report.stringify()}")
+  }
+  Run::{ rows, report, log, }
+}
+
+///|
+async fn write_hole(dir : String, control~ : Bool = false) -> Unit {
+  @fs.mkdir(dir)
+  @fs.write_file(
+    dir + "/moon.mod",
+    "name = \"review/pbt_control\"\nversion = \"0.1.0\"\n",
+  )
+  @fs.write_file(
+    dir + "/moon.pkg",
+    "import { \"moonbitlang/core/quickcheck\", } for \"test\"\n",
+  )
+  let body = if control { "x + 0" } else { "if x != -11 { x } else { 0 + x }" }
+  let prop = if control { "x != -11 && " } else { "" }
+  @fs.write_file(dir + "/lib.mbt", "pub fn hole(x : Int) -> Int { \{body} }\n")
+  @fs.write_file(
+    dir + "/lib_test.mbt",
+    "test \"identity\" { @quickcheck.check((x : Int) => \{prop}@pbt_control.hole(x) == x) }\n",
+  )
+}
+
+///|
+fn find_id(rows : Array[Json], id : String) -> Json raise {
+  for row in rows {
+    if row is { "id": String(other), .. } && other == id {
+      return row
+    }
+  }
+  fail("mutation disappeared: " + id)
+}
+
+///|
+async fn Suite::verify_iteration(self : Suite, dir : String) -> Unit {
+  let out = self.temp + "/reuse"
+  let previous = self.run(dir, out, ["--pbt-amplify", "4"])
+  let ids = []
+  for row in previous.rows {
+    if row is { "id": String(id), "outcome": "KILLED", "amplified": true, .. } {
+      ids.push(id)
+    }
+  }
+  guard !ids.is_empty() else {
+    fail("missing amplification-only kill\n" + previous.log)
+  }
+  let prior = @fs.read_file(out + "/report.json").binary()
+  for flags in [["--iterate"], ["--iterate", "--pbt-amplify", "2"]] {
+    @fs.write_file(out + "/report.json", prior)
+    let current = self.run(dir, out, flags)
+    for id in ids {
+      assert_true(find_id(current.rows, id) is { "reused": false, .. })
+    }
+    if flags.length() == 1 {
+      let repeated = self.run(dir, out, flags)
+      for id in ids {
+        for run in [current, repeated] {
+          assert_true(
+            find_id(run.rows, id)
+            is { "outcome": "SURVIVED", "reused": false, .. },
+          )
+        }
+      }
+    }
+  }
+  let control = self.temp + "/control"
+  write_hole(control, control=true)
+  let failed = self.run(control, self.temp + "/control-out", [
+    "--pbt-amplify", "4",
+  ])
+  for row in failed.rows {
+    assert_true(row is { "outcome": "SURVIVED", .. })
+    assert_false(row is { "amplified": true, .. })
+  }
+  assert_true(
+    failed.log.contains("amplified original check/test failed or timed out"),
+  )
+  println("Amplification provenance and pristine control passed")
+}
+
+///|
+async fn Run::verify_properties(self : Run, out : String) -> Unit {
+  guard self.report is { "properties": Array(paths), .. } else {
+    fail(self.log)
+  }
+  let expected = paths.map(p => {
+    guard p is String(path) else { fail("invalid property path") }
+    path
+  })
+  let actual = @fs.readdir(out + "/properties")
+    .filter(name => name.has_suffix(".mbt"))
+    .map(name => "properties/" + name)
+  expected.sort()
+  actual.sort()
+  assert_eq(actual, expected)
+}
+
+///|
+async fn Suite::verify_options(self : Suite, dir : String) -> Unit {
+  for
+    i, flags in [
+      ["--emit-properties"],
+      ["--pbt-witness"],
+      ["--pbt-amplify", "4"],
+      ["--emit-properties", "--pbt-witness", "--pbt-amplify", "4"],
+      ["--pbt-amplify", "4", "--pbt-witness", "--emit-properties"],
+    ] {
+    let out = self.temp + "/flags-\{i}"
+    let result = self.run(dir, out, flags)
+    for row in result.rows {
+      if row is { "amplified": true, "id": String(id), .. } {
+        guard row is Object(fields) && row is { "outcome": "KILLED", .. } else {
+          fail(result.log)
+        }
+        assert_false(
+          fields.contains("witness") || fields.contains("witness_skipped"),
+        )
+        assert_false(@fs.exists(out + "/properties/" + id + ".mbt"))
+      }
+      if flags.contains("--pbt-witness") {
+        assert_false(row is { "witness_skipped": "harness-error", .. })
+      }
+    }
+    if flags.contains("--emit-properties") {
+      result.verify_properties(out)
+    }
+  }
+  println("PBT option combinations passed")
+}
+
+///|
+async fn Suite::verify_targets(self : Suite) -> Unit {
+  let dir = self.temp + "/module"
+  @fs.mkdir(dir)
+  for path, bytes in snapshot("fixtures/targets") {
+    @fs.write_file(dir + "/" + path, bytes)
+  }
+  let out = self.temp + "/targets"
+  for target in ["native", "js", "wasm", "wasm-gc", "all"] {
+    let result = self.run(dir, out, [
+      "--target", target, "--iterate", "--pbt-witness", "--emit-properties", "--pbt-amplify",
+      "4",
+    ])
+    guard result.report
+      is { "target": String(t), "inactive_files": Array(inactive), .. } &&
+      t == target else {
+      fail(result.log)
+    }
+    let live = []
+    for row in result.rows {
+      guard row is { "path": String(path), "reused": false, .. } else {
+        fail(result.log)
+      }
+      assert_false(inactive.contains(Json(path)))
+      if row is { "outcome": "SURVIVED", .. } {
+        guard row is Object(fields) &&
+          row is { "witness": "none", .. } &&
+          !fields.contains("witness_skipped") else {
+          fail(result.log)
+        }
+        live.push(path)
+      }
+    }
+    live.sort()
+    assert_eq(
+      live,
+      if target is ("native" | "all") {
+        ["common.mbt", "native_only.mbt"]
+      } else {
+        ["common.mbt"]
+      },
+    )
+    result.verify_properties(out)
+    println("Target \{target} passed")
+  }
+}
+
+///|
+async fn main {
+  let temp = @fs.tmpdir(prefix="mootant-pbt")
+  defer @async.protect_from_cancel(() => @fs.rmdir(temp, recursive=true))
+  let exe = match @env.args() {
+    [_, exe] => exe
+    [_] => {
+      guard @process.run("moon", ["build", "--target", "native", "cmd/mootant"]) ==
+        0 else {
+        fail("build failed")
+      }
+      @env.current_dir().unwrap() +
+      "/_build/native/debug/build/cmd/mootant/mootant.exe"
+    }
+    _ => fail("usage: moon run scripts/verify-pbt.mbtx [-- <binary>]")
+  }
+  let suite : Suite = { temp, exe, attempt: 0, }
+  let dir = temp + "/hole"
+  write_hole(dir)
+  suite.verify_iteration(dir)
+  suite.verify_options(dir)
+  suite.verify_targets()
+}

@@ -1,0 +1,177 @@
+----
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+}
+----
+
+///|
+/// Preserve the GNU helper regression separately from the platform-specific
+/// process-tree tests. Probe the same executables in the same order as mootant.
+async fn require_gnu_timeout(dir : String) -> String {
+  for helper in ["gtimeout", "timeout"] {
+    let log = dir + "/helper.log"
+    let output = @process.redirect_to_file(log)
+    let code = @process.run(helper, ["--version"], stdout=output, stderr=output) catch {
+      _ => continue
+    }
+    if code == 0 && @fs.read_file(log).text().contains("GNU coreutils") {
+      return helper
+    }
+  }
+  fail("install GNU coreutils (gtimeout or timeout) for this smoke test")
+}
+
+///|
+async fn write_fixture(dir : String) -> Unit {
+  @fs.mkdir(dir)
+  @fs.write_file(
+    dir + "/moon.mod",
+    (
+      #|name = "review/timeout"
+      #|version = "0.1.0"
+      #|preferred_target = "native"
+      #|
+    ),
+  )
+  @fs.write_file(dir + "/moon.pkg", "")
+  @fs.write_file(
+    dir + "/loop.mbt",
+    (
+      #|///|
+      #|pub fn finite_value() -> Int {
+      #|  1 + 2
+      #|}
+      #|
+      #|///|
+      #|pub fn loop_value() -> Int {
+      #|  let mut count = 0
+      #|  while false {
+      #|    count = 1
+      #|  }
+      #|  count
+      #|}
+      #|
+    ),
+  )
+  @fs.write_file(
+    dir + "/loop_test.mbt",
+    (
+      #|///|
+      #|test "loop_value" { inspect(loop_value(), content="0") }
+      #|///|
+      #|test "finite_value" { inspect(finite_value(), content="3") }
+      #|
+    ),
+  )
+}
+
+///|
+fn check_attempt(report : Json, repeat : Bool) -> String raise {
+  guard report
+    is {
+      "schema": 4,
+      "execution": "completed",
+      "run_id": String(id),
+      "summary": {
+        "timeout": 1,
+        "killed": 1,
+        "survived": 0,
+        "unviable": 0,
+        "score": 50,
+        "reused": Number(reused, ..),
+        ..
+      },
+      "mutants": [
+        {
+          "original": "+",
+          "replacement": "-",
+          "outcome": "KILLED",
+          "reused": cached,
+          ..
+        },
+        {
+          "original": "false",
+          "replacement": "true",
+          "outcome": "TIMEOUT",
+          "reused": false,
+          "diagnostic": { "phase": "mutant-test", "outcome": "timeout", .. },
+          ..
+        },
+      ],
+      ..
+    } &&
+    cached == Json(repeat) &&
+    reused == (if repeat { 1.0 } else { 0.0 }) else {
+    fail("unexpected timeout report: " + report.stringify())
+  }
+  id
+}
+
+///|
+async fn main {
+  let temp = @fs.tmpdir(prefix="mootant-timeout")
+  defer @async.protect_from_cancel(() => @fs.rmdir(temp, recursive=true))
+  let helper = require_gnu_timeout(temp)
+  let exe = match @env.args() {
+    [_, exe] => exe
+    [_] => {
+      guard @process.run("moon", ["build", "--target", "native", "cmd/mootant"]) ==
+        0 else {
+        fail("build failed")
+      }
+      @env.current_dir().unwrap() +
+      "/_build/native/debug/build/cmd/mootant/mootant.exe"
+    }
+    _ => fail("usage: moon run scripts/verify-timeout.mbtx [-- <binary>]")
+  }
+  let dir = temp + "/module"
+  write_fixture(dir)
+  let mut previous = ""
+  for attempt in [1, 2] {
+    let path = temp + "/report-\{attempt}.json"
+    let log = temp + "/attempt-\{attempt}.log"
+    let output = @process.redirect_to_file(log)
+    let code = @async.with_timeout(180000, () => {
+      @process.run(
+        exe,
+        [
+          "--dir",
+          dir,
+          "--operators",
+          "literal,arithmetic",
+          "--timeout",
+          "15",
+          "--fail-under",
+          "100",
+          "--iterate",
+          "--pbt-amplify",
+          "2",
+          "--output-dir",
+          temp + "/out",
+          "--json",
+          path,
+        ],
+        stdout=output,
+        stderr=output,
+      )
+    })
+    guard code == 1 else {
+      fail(
+        "attempt \{attempt} exited \{code}, expected 1\n\{@fs.read_file(log).text()}",
+      )
+    }
+    let id = check_attempt(
+      @json.parse(@fs.read_file(path).text()),
+      attempt == 2,
+    )
+    assert_true(id != previous)
+    previous = id
+  }
+  println(
+    "GNU timeout (\{helper}) passed. The kill was reused and the timeout was rechecked.",
+  )
+}

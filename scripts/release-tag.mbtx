@@ -1,0 +1,142 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/moon_config@0.4.6",
+}
+----
+
+///|
+/// Only the current repository's canonical numeric X.Y.Z release tags are
+/// accepted. Never infer a version from a comment or a dependency pin.
+fn release_tag(source : String) -> String raise {
+  let parsed = @moon_config.parse_moon_mod(source)
+  guard parsed.diagnostics.errors.is_empty() else { fail("invalid moon.mod") }
+  let fields = Map([])
+  for statement in parsed.ast.0 {
+    if statement is @moon_config.Statement::Assign(field) &&
+      field.key is ("name" | "version") {
+      guard !fields.contains(field.key) &&
+        field.value is @moon_config.Expr::String(str~, ..) else {
+        fail("expected a single string value for " + field.key)
+      }
+      fields[field.key] = str
+    }
+  }
+  guard fields.get("name") == Some("moonbit-community/mootant") else {
+    fail("expected moonbit-community/mootant")
+  }
+  guard fields.get("version") is Some(version) else { fail("missing version") }
+  let parts = version.split(".").collect()
+  guard parts.length() == 3 &&
+    parts.all(part => {
+      !part.is_empty() &&
+      (part == "0" || !part.has_prefix("0")) &&
+      part.iter().all(c => c.is_ascii_digit())
+    }) else {
+    fail("expected a numeric X.Y.Z version in moon.mod")
+  }
+  "v" + version
+}
+
+///|
+/// Publish checks out the full tag namespace. An error reading it must
+/// never be interpreted as a free tag. No ref is written by this script.
+async fn check_available(dir : String, tag : String) -> Unit {
+  let (code, output, _) = @process.collect_output(
+    "git",
+    ["tag", "--list", tag],
+    cwd=dir,
+  )
+  guard code == 0 else { fail("could not inspect Git tags") }
+  guard output.binary().is_empty() else {
+    fail("tag " + tag + " already exists. Bump the version before publishing")
+  }
+}
+
+///|
+async fn main {
+  let tag = release_tag(@fs.read_file("moon.mod").text())
+  check_available(".", tag)
+  println(tag)
+}
+
+///|
+test "release tag uses the root package and a single numeric version" {
+  let name = "name = \"moonbit-community/mootant\"\n"
+  assert_eq(
+    release_tag(name + "// version = \"8.8.8\"\nversion = \"0.10.2\"\n"),
+    "v0.10.2",
+  )
+  for
+    bad in [
+      "", "1", "1.2", "latest", "1.2.3-rc", "0.01.0", "01.2.3", "1.0.03", "1..2",
+      "1.2.3+tag",
+    ] {
+    let input = name + "version = \"\{bad}\"\n"
+    assert_true((Some(release_tag(input)) catch { _ => None }) is None)
+  }
+  let v = "version = \"1.2.3\"\n"
+  for
+    bad in [
+      name,
+      v,
+      name + v + v,
+      name + name + v,
+      "name = \"other/project\"\n" + v,
+    ] {
+    assert_true((Some(release_tag(bad)) catch { _ => None }) is None)
+  }
+}
+
+///|
+async test "a complete checkout must have neither a lightweight nor an annotated release tag" {
+  let dir = @fs.tmpdir(prefix="mootant-release-tags")
+  defer @async.protect_from_cancel(() => @fs.rmdir(dir, recursive=true))
+  let git = (args : Array[String]) => {
+    let (status, _, error) = @process.collect_output(
+      "git",
+      [
+        "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+        "-c", "tag.gpgsign=false",
+      ] +
+      args,
+      cwd=dir,
+    )
+    guard status == 0 else { fail(error.text()) }
+  }
+  let blocked = (tag : String) => {
+    try {
+      check_available(dir, tag)
+      false
+    } catch {
+      _ => true
+    }
+  }
+  assert_true(blocked("v1.0.0"))
+  git(["init", "--quiet"])
+  git(["commit", "--allow-empty", "-m", "test"])
+  git(["tag", "v1.0.0"])
+  git(["tag", "-a", "v1.1.0", "-m", "annotated"])
+  assert_true(blocked("v1.0.0"))
+  assert_true(blocked("v1.1.0"))
+  check_available(dir, "v1.2.0")
+}
+
+///|
+async test "the GitHub release targets the commit that passed the checks" {
+  let path = ".github/workflows/publish-native.yml"
+  let workflow = @fs.read_file(
+    if @fs.exists(path) {
+      path
+    } else {
+      "../" + path
+    },
+  ).text()
+  assert_true(
+    workflow.contains(
+      "gh release create \"$RELEASE_TAG\" release/* --target \"$GITHUB_SHA\"",
+    ),
+  )
+}

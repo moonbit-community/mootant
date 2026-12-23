@@ -44,14 +44,25 @@ jobs:
           moon info --target native
           git diff --exit-code -- '*.mbti'
       - run: moon test --target native
-      - name: CLI and report checks
+      - name: CLI examples
         if: runner.os == 'Linux'
         run: |
+          moonx moonbit-community/mooncram@0.1.3 check e2etests --color never
+          moonx moonbit-community/mooncram@0.1.3 test e2etests --target native --timeout-ms 120000 --color never
+      - name: Report and release checks
+        if: runner.os == 'Linux'
+        run: |
+          moon test scripts/release-tag.mbtx
           moon test scripts/self_report.mbtx
           moon test scripts/verify-boundary.mbtx
-          sh scripts/self_e2e.sh
+          moon run scripts/self_report.mbtx -- --self
+      - name: Mutation and recheck scenarios
+        if: runner.os == 'Linux'
+        run: |
           moon run scripts/verify-agent.mbtx
           moon run scripts/verify-diff-selection.mbtx
           moon run scripts/verify-semantic.mbtx
+          moon run scripts/verify-pbt.mbtx
+          moon run scripts/verify-timeout.mbtx
       - if: runner.os == 'Linux'
         run: moon package --list
