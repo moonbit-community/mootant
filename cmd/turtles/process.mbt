@@ -497,13 +497,39 @@ async fn run_moon_command(
   timeout_command : String?,
   target~ : String? = None,
   extra_env~ : Map[String, String] = Map([]),
+  journal~ : RunJournal? = None,
+  phase~ : String = "moon",
+  mutant_id~ : String? = None,
 ) -> CommandResult {
-  run_supervised_command(
-    root,
-    moon_executable,
-    moon_args(args, target),
+  let command_args = moon_args(args, target)
+  let started = @async.now()
+  let result = {
+    errdefer @async.protect_from_cancel(() => {
+      if journal is Some(log) {
+        log.capture(
+          root + "-moon-output.log",
+          phase,
+          mutant_id,
+          moon_executable,
+          command_args,
+          "error",
+          @async.now() - started,
+          Some(timeout_ms),
+        )
+      }
+    })
+    run_supervised_command(
+      root,
+      moon_executable,
+      command_args,
+      timeout_ms,
+      timeout_command,
+      extra_env~,
+    )
+  }
+  capture_command(
+    journal, root, phase, mutant_id, moon_executable, command_args, result, started,
     timeout_ms,
-    timeout_command,
-    extra_env~,
   )
+  result
 }

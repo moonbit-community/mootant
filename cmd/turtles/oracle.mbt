@@ -189,8 +189,9 @@ fn describe_kill(kill : Kill) -> String {
   let kind = test_kind_name(kill.kind)
   match kill.counterexample {
     Some(counterexample) =>
-      "\{kill.filename}:\{kill.index} \"\{kill.test_name}\" (\{kind}, counterexample: \{counterexample})"
-    None => "\{kill.filename}:\{kill.index} \"\{kill.test_name}\" (\{kind})"
+      "\{kill.filename} [test #\{kill.index}] \"\{kill.test_name}\" (\{kind}, counterexample: \{counterexample})"
+    None =>
+      "\{kill.filename} [test #\{kill.index}] \"\{kill.test_name}\" (\{kind})"
   }
 }
 

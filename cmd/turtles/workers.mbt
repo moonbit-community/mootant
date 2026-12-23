@@ -5,6 +5,8 @@
 priv struct MutationBatch {
   mutations : Array[Mutation]
   slots : Array[MutationResult?]
+  journal : RunJournal?
+  quiet : Bool
   mut completed : Int32
 }
 
@@ -12,6 +14,8 @@ priv struct MutationBatch {
 fn MutationBatch::new(
   mutations : Array[Mutation],
   reuse : Array[MutationResult?],
+  quiet~ : Bool = false,
+  journal~ : RunJournal? = None,
 ) -> MutationBatch raise {
   guard mutations.length() == reuse.length() else {
     fail("misaligned reuse results")
@@ -20,6 +24,8 @@ fn MutationBatch::new(
     mutations,
     slots: Array::make(mutations.length(), None),
     completed: 0,
+    quiet,
+    journal,
   }
   for i, prior in reuse {
     if prior is Some(result) {
@@ -40,6 +46,12 @@ fn MutationBatch::record(
   }
   self.slots[index] = Some(result)
   self.completed += 1
+  if self.journal is Some(log) {
+    log.processed = self.completed
+  }
+  if self.quiet {
+    return
+  }
   let label = if result.reused {
     "REUSED"
   } else {
@@ -214,6 +226,8 @@ async fn run_schemata_pool(
               runtime.test_timeout_ms,
               runtime.timeout_command,
               extra_env~,
+              journal=runtime.journal,
+              mutant_id=Some(mutation_id(entry.mutation)),
             ),
           )
         None => None
@@ -224,7 +238,12 @@ async fn run_schemata_pool(
           if direct is Some(_) {
             worker.reset()
           }
-          runtime.run_tests(worker.root, packages, extra_env~)
+          runtime.run_tests(
+            worker.root,
+            packages,
+            extra_env~,
+            mutant_id=Some(mutation_id(entry.mutation)),
+          )
         }
       }
       if outcome == Killed && kills.unwrap_or([]).is_empty() {

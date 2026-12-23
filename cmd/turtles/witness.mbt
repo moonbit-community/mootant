@@ -293,6 +293,7 @@ async fn run_pbt_witness(
   test_timeout_ms : Int32,
   timeout_command : String?,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> Unit {
   let worker = Workspace::capture(workspace, reference)
   for i, result in results {
@@ -328,8 +329,16 @@ async fn run_pbt_witness(
       continue
     }
     results[i] = witness_one(
-      workspace, entry, result, helper, guard_name, witness_name, test_timeout_ms,
-      timeout_command, target,
+      workspace,
+      entry,
+      result,
+      helper,
+      guard_name,
+      witness_name,
+      test_timeout_ms,
+      timeout_command,
+      target,
+      journal~,
     )
     worker.reset()
   }
@@ -350,6 +359,7 @@ async fn witness_one(
   test_timeout_ms : Int32,
   timeout_command : String?,
   target : String?,
+  journal~ : RunJournal? = None,
 ) -> MutationResult {
   let harness_error = {
     ..result,
@@ -397,6 +407,9 @@ async fn witness_one(
       test_timeout_ms,
       timeout_command,
       target~,
+      journal~,
+      phase="witness-check",
+      mutant_id=Some(mutation_id(result.mutation)),
     ) {
     CommandSuccess => ()
     _ => return harness_error
@@ -408,6 +421,9 @@ async fn witness_one(
       test_timeout_ms,
       timeout_command,
       target~,
+      journal~,
+      phase="witness-test",
+      mutant_id=Some(mutation_id(result.mutation)),
     ) {
     CommandSuccess => WitnessNone
     CommandFailure => witness_verdict(workspace, guard_name, witness_name)

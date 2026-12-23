@@ -148,12 +148,22 @@ fn prior_selection_complete(top : Map[String, Json]) -> Bool {
     json_field_string_or_number(top, "inactive_mutants") == Some(inactive) else {
     return false
   }
+  let by_id = json_field_string(selection, "scope") == Some("ids")
+  let id_excluded = if by_id {
+    guard json_field_string_or_number(selection, "id_excluded") is Some(count) else {
+      return false
+    }
+    count
+  } else {
+    0
+  }
   guard classified == selected &&
     selected == mutants.length() &&
     discovered.to_int64() ==
     diff_excluded.to_int64() +
     inactive.to_int64() +
     shard_excluded.to_int64() +
+    id_excluded.to_int64() +
     selected.to_int64() else {
     return false
   }
@@ -161,7 +171,7 @@ fn prior_selection_complete(top : Map[String, Json]) -> Bool {
     return false
   }
   match json_field_string(selection, "scope") {
-    Some("configured") =>
+    Some("configured") | Some("ids") =>
       selection.get("diff") is Some(Null) && diff_excluded == 0
     Some("diff") => {
       guard selection.get("diff") is Some(Object(diff)) else { return false }
@@ -299,18 +309,21 @@ async fn iterate_reuse(
   moon_version : String?,
   target : String?,
   mutation_engine : String,
+  journal~ : RunJournal? = None,
 ) -> Array[MutationResult?] {
   let path = path_join(output_dir, "report.json")
   guard load_prior_report(path, mutation_engine~) is Some(prior) &&
     prior.validate(files, moon_version, target) is Some(index) else {
-    println(
+    progress(
+      journal,
       "Iterate: reusing 0/\{mutations.length()} verdicts (no compatible report at \{path})",
     )
     return Array::make(mutations.length(), None)
   }
   let reuse = mutations.map(m => index.lookup(m))
   let matched = reuse.iter().filter(item => item is Some(_)).count()
-  println(
+  progress(
+    journal,
     "Iterate: reusing \{matched}/\{mutations.length()} verdicts from \{path}",
   )
   reuse

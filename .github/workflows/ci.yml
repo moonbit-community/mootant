@@ -40,6 +40,8 @@ jobs:
         run: moon run scripts/verify-semantic.mbtx
       - name: Verify diff selection end to end
         run: moon run scripts/verify-diff-selection.mbtx
+      - name: Verify agent output, failure diagnostics and rechecks
+        run: moon run scripts/verify-agent.mbtx
       - name: Offline verification-profile adversarial tests
         run: python3 -m unittest discover -s scripts/tests -v
       - name: Run fixture baseline

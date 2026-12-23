@@ -515,7 +515,9 @@ fn PlanBuilder::active_sources(
 async fn load_moon_plan(
   reference : String,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> MoonPlan {
+  let started = @async.now()
   let log = reference + "-plan.log"
   let output = @process.redirect_to_file(log)
   let code = @process.run(
@@ -525,6 +527,22 @@ async fn load_moon_plan(
     stdout=output,
     stderr=output,
   )
+  if journal is Some(j) {
+    j.capture(
+      log,
+      "plan",
+      None,
+      "moon",
+      moon_args(["test", "--dry-run"], target),
+      if code == 0 {
+        "success"
+      } else {
+        "failure"
+      },
+      @async.now() - started,
+      None,
+    )
+  }
   guard code == 0 else { fail("moon test --dry-run exited \{code}") }
   let text = @fs.read_file(log).text()
   let builder = PlanBuilder::new()

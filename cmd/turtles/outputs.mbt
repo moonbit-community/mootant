@@ -56,7 +56,7 @@ async fn unchanged_output(path : String, expected : String?) -> Bool {
 /// an unrelated file if the staging name is already taken.
 async fn replace_output(path : String, text : String) -> Unit {
   let next = path + ".turtles-next"
-  @fs.write_file(next, text, create_mode=CreateNew)
+  @fs.write_file(next, text, create_mode=CreateNew, permission=0o600)
   errdefer @fs.remove(next, allow_missing=true)
   @fs.rename(next, path, replace=true)
 }
@@ -88,7 +88,7 @@ async fn sync_outputs(
     } else if unchanged_output(path, previous.get(name)) {
       replace_output(path, text)
     } else {
-      println("warning: keeping untracked or edited file \{path}")
+      stderr_line("warning: keeping untracked or edited file \{path}")
       continue
     }
     written[name] = fingerprint_text(text)

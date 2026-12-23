@@ -108,6 +108,7 @@ async fn hover_prune_unviable(
   timeout_ms : Int32,
   timeout_command : String?,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> Map[Int32, Bool] {
   let pruned : Map[Int32, Bool] = Map([])
   if !hover_prune_enabled() {
@@ -173,6 +174,8 @@ async fn hover_prune_unviable(
       timeout_ms,
       timeout_command,
       target=None,
+      journal~,
+      phase="hover",
     )
     if status != CommandTimeout {
       let raw = read_moon_output(baseline).unwrap_or("")

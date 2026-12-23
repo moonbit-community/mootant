@@ -1,5 +1,6 @@
 ///|
 priv struct TestRuntime {
+  journal : RunJournal?
   check_timeout_ms : Int32
   test_timeout_ms : Int32
   timeout_command : String?
@@ -13,6 +14,8 @@ async fn TestRuntime::classify(
   self : TestRuntime,
   root : String,
   packages : Array[String]?,
+  mutant_id~ : String? = None,
+  phase~ : String = "mutant",
 ) -> (Outcome, Array[String]?, Array[Kill]?) {
   match
     run_moon_command(
@@ -21,11 +24,14 @@ async fn TestRuntime::classify(
       self.check_timeout_ms,
       self.timeout_command,
       target=self.target,
+      journal=self.journal,
+      phase=phase + "-check",
+      mutant_id~,
     ) {
     CommandFailure => (Unviable, None, None)
     CommandTimeout => (Timeout, None, None)
     CommandSuccess => {
-      let (outcome, kills) = self.run_tests(root, packages)
+      let (outcome, kills) = self.run_tests(root, packages, mutant_id~, phase~)
       (outcome, packages, kills)
     }
   }
@@ -37,7 +43,10 @@ async fn TestRuntime::run_tests(
   root : String,
   packages : Array[String]?,
   extra_env~ : Map[String, String] = Map([]),
+  mutant_id~ : String? = None,
+  phase~ : String = "mutant",
 ) -> (Outcome, Array[Kill]?) {
+  let started = @async.now()
   match
     run_moon_command(
       root,
@@ -46,9 +55,27 @@ async fn TestRuntime::run_tests(
       self.timeout_command,
       target=self.target,
       extra_env~,
+      journal=self.journal,
+      phase=phase + "-test",
+      mutant_id~,
     ) {
     CommandSuccess => (Survived, None)
-    CommandFailure => (Killed, last_test_failures(root))
+    CommandFailure => {
+      let kills = last_test_failures(root)
+      if kills is None && self.journal is Some(log) && !log.config.retain_logs {
+        log.capture(
+          root + "-moon-output.log",
+          phase + "-unattributed",
+          mutant_id,
+          moon_executable,
+          moon_args(mutant_test_args(packages), self.target),
+          "failure",
+          @async.now() - started,
+          Some(self.test_timeout_ms),
+        )
+      }
+      (Killed, kills)
+    }
     CommandTimeout => (Timeout, None)
   }
 }
@@ -102,20 +129,23 @@ async fn copy_reference(
 async fn resolve_run_plan(
   reference : String,
   options : RunOptions,
+  journal~ : RunJournal? = None,
 ) -> MoonPlan? {
   let { target, affected, .. } = options
   guard affected || target is Some(_) else { return None }
-  let plan = load_moon_plan(reference, target~) catch {
+  let plan = load_moon_plan(reference, target~, journal~) catch {
     error => {
       if target is Some(_) {
         fail("cannot read the target-aware plan: \{error}")
       }
-      println("warning: --affected disabled; cannot read test plan: \{error}")
+      stderr_line(
+        "warning: --affected disabled; cannot read test plan: \{error}",
+      )
       return None
     }
   }
   if affected && plan.test_plan is None {
-    println(
+    stderr_line(
       "warning: --affected disabled; dry-run plan has unresolved module-local imports",
     )
   }
@@ -133,9 +163,13 @@ async fn classify_batch(
   runtime : TestRuntime,
 ) -> Array[MutationResult] {
   let { jobs, schemata, .. } = options
-  let { check_timeout_ms, test_timeout_ms, timeout_command, target, } = runtime
+  let { check_timeout_ms, test_timeout_ms, timeout_command, target, journal, } = runtime
   let classify = (workspace : String, mutation : Mutation) => {
-    runtime.classify(workspace, plan.bind(p => p.test_packages_for(mutation)))
+    runtime.classify(
+      workspace,
+      plan.bind(p => p.test_packages_for(mutation)),
+      mutant_id=Some(mutation_id(mutation)),
+    )
   }
   let active_mutations = batch.mutations
   if schemata &&
@@ -159,9 +193,13 @@ async fn classify_batch(
       check_timeout_ms,
       timeout_command,
       target~,
+      journal~,
     )
     if !pruned.is_empty() {
-      println("Hover: pruned \{pruned.length()} statically UNVIABLE mutant(s)")
+      progress(
+        journal,
+        "Hover: pruned \{pruned.length()} statically UNVIABLE mutant(s)",
+      )
       for i in 0..<active_mutations.length() {
         if pruned.contains(i) {
           batch.record(i, verdict(active_mutations[i], Unviable))
@@ -177,12 +215,14 @@ async fn classify_batch(
       test_timeout_ms,
       timeout_command,
       target~,
+      journal~,
     )
     if !packed.ready.is_empty() {
       let remaining = active_mutations.length() -
         batch.completed -
         packed.ready.length()
-      println(
+      progress(
+        journal,
         "Schemata: \{packed.ready.length()} mutant(s) packed, \{remaining} fallback",
       )
       run_schemata_pool(temp, packed, batch, jobs, plan, runtime)
@@ -210,7 +250,9 @@ async fn analyze_survivors(
   }
   let index = build_module_index(reference) catch {
     _ => {
-      println("warning: survivor analysis skipped; could not index the module")
+      stderr_line(
+        "warning: survivor analysis skipped; could not index the module",
+      )
       return None
     }
   }
@@ -231,6 +273,7 @@ async fn analyze_survivors(
         test_timeout_ms,
         timeout_command,
         target~,
+        journal=runtime.journal,
       )
     }
   }
@@ -256,6 +299,7 @@ async fn run_mutations(
   options : RunOptions,
   diff_snapshots~ : Map[String, Bytes]? = None,
   expected_files~ : Map[String, String]? = None,
+  journal~ : RunJournal? = None,
 ) -> RunResult {
   let { timeout_ms, timeout_multiplier, target, affected, .. } = options
   let temp = @fs.tmpdir(prefix="turtles")
@@ -265,7 +309,10 @@ async fn run_mutations(
     !fingerprints_match(files, fingerprint_files(reference)) {
     fail("module inputs changed while creating the reference workspace")
   }
-  let moon_plan = resolve_run_plan(reference, options)
+  if target is Some(_) || affected {
+    enter_stage(journal, "plan")
+  }
+  let moon_plan = resolve_run_plan(reference, options, journal~)
   let plan = if affected { moon_plan.bind(p => p.test_plan) } else { None }
   let (active, cached, inactive) = match (target, moon_plan) {
     (Some(selected), Some(p)) => {
@@ -274,20 +321,30 @@ async fn run_mutations(
         reuse,
         p.active_sources,
       )
-      println(
+      progress(
+        journal,
         "Target: \{selected} — \{active.length()} active, \{inactive.length()} target-inactive mutation(s)",
       )
       for file in unique_sorted_paths(inactive) {
-        println("  target-inactive: \{file}")
+        progress(journal, "  target-inactive: \{file}")
       }
       (active, cached, inactive)
     }
     _ => (mutations, reuse, [])
   }
+  if journal is Some(log) &&
+    !inactive.is_empty() &&
+    (log.config.rerun_survivors || !log.config.only.is_empty()) {
+    log.reason = Some("target_inactive")
+    log.unverified = inactive.map(mutation_id)
+    fail(
+      "unverified ID(s) inactive for this target: " + log.unverified.join(", "),
+    )
+  }
   let baseline = path_join(temp, "baseline")
   @fs.mkdir(baseline, recursive=true)
   copy_tree(reference, reference, baseline)
-  println("Baseline: moon check + moon test on pristine copy ...")
+  progress(journal, "Baseline: moon check + moon test on pristine copy ...")
   let started = @async.now()
   let timeout_command = probe_group_timeout(temp)
   let (baseline_check_ms, baseline_test_ms) = validate_workspace(
@@ -296,30 +353,42 @@ async fn run_mutations(
     timeout_ms * 10,
     timeout_command,
     target~,
+    journal~,
   )
   let baseline_duration_ms = @async.now() - started
-  println("Baseline: ok")
+  progress(journal, "Baseline: ok")
   let (check_timeout_ms, test_timeout_ms) = effective_timeouts(
     timeout_ms, timeout_multiplier, baseline_check_ms, baseline_test_ms,
   )
   match timeout_multiplier {
     Some(_) =>
-      println(
+      progress(
+        journal,
         "Timeouts: check \{check_timeout_ms / 1000}s, test \{test_timeout_ms / 1000}s (from baseline)",
       )
     None => ()
   }
 
+  enter_stage(journal, "classification")
   let runtime = TestRuntime::{
+    journal,
     check_timeout_ms,
     test_timeout_ms,
     timeout_command,
     target,
   }
-  let batch = MutationBatch::new(active, cached)
+  let quiet = match journal {
+    Some(log) => log.config.agent || log.config.format != Text
+    None => false
+  }
+  if journal is Some(log) {
+    log.selected = active.length()
+  }
+  let batch = MutationBatch::new(active, cached, quiet~, journal~)
   let results = classify_batch(
     temp, reference, baseline, batch, options, plan, runtime,
   )
+  enter_stage(journal, "analysis")
   let properties = analyze_survivors(temp, reference, results, options, runtime)
   {
     baseline_duration_ms,

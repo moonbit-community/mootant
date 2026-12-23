@@ -50,7 +50,7 @@ async fn inspect_diff_source(
       }
       if !(kind is Directory) {
         if excluded is Some(reason) && kind is Unknown {
-          println("  diff excluded: \{path} (\{reason})")
+          stderr_line("  diff excluded: \{path} (\{reason})")
           return None
         }
         fail("diff source \{path}: parent directory is missing or inaccessible")
@@ -61,7 +61,7 @@ async fn inspect_diff_source(
     } else {
       match excluded {
         Some(reason) => {
-          println("  diff excluded: \{path} (\{reason})")
+          stderr_line("  diff excluded: \{path} (\{reason})")
           return None
         }
         None => {

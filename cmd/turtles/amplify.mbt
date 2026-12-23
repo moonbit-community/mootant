@@ -237,9 +237,14 @@ async fn run_pbt_amplify(
     ..runtime,
     test_timeout_ms: runtime.test_timeout_ms * factor,
   }
-  let trial = (packages : Array[String]?) => {
+  let trial = (packages : Array[String]?, mutation : Mutation, phase : String) => {
     rewrite_amplified_workspace(workspace, index, factor)
-    let (outcome, _, kills) = amplified.classify(workspace, packages)
+    let (outcome, _, kills) = amplified.classify(
+      workspace,
+      packages,
+      mutant_id=Some(mutation_id(mutation)),
+      phase~,
+    )
     worker.reset()
     (outcome, kills)
   }
@@ -247,9 +252,13 @@ async fn run_pbt_amplify(
     guard result.outcome is Survived else { continue }
     // Compare the identical package selection and budget. Only an original
     // that passes can establish a new kill on the second run.
-    let (control, _) = trial(result.packages)
+    let (control, _) = trial(
+      result.packages,
+      result.mutation,
+      "amplify-control",
+    )
     if control != Survived {
-      println(
+      stderr_line(
         "warning: amplification skipped for \{mutation_id(result.mutation)}: amplified original check/test failed or timed out",
       )
       continue
@@ -260,7 +269,7 @@ async fn run_pbt_amplify(
         continue
       }
     }
-    if trial(result.packages) is (Killed, kills) {
+    if trial(result.packages, result.mutation, "amplify") is (Killed, kills) {
       results[i] = { ..result, outcome: Killed, amplified: Some(true), kills, }
     }
   }

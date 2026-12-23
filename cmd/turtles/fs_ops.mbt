@@ -203,6 +203,7 @@ async fn discover_mutations(
   skipped : Array[SkippedFile],
   skipped_blocks : Array[SkippedBlock],
   snapshot_sources~ : Map[String, Bytes]? = None,
+  file_filters~ : Array[String] = [],
 ) -> Array[Mutation] {
   let files : Array[String] = []
   collect_moonbit_files(root, root, file_filter, project_config, files)
@@ -236,6 +237,9 @@ async fn discover_mutations(
   let needs_types = project_config.operator_enabled(Projection) ||
     project_config.operator_enabled(Adt)
   for relative in files {
+    guard file_filters.is_empty() || file_filters.any(f => relative.contains(f)) else {
+      continue
+    }
     let source = read_scan_source(root, relative, snapshot_sources)
     let types = if needs_types {
       let dir = @path.Path(path_join(root, relative)).dirname().to_string()

@@ -1,4 +1,14 @@
 ///|
+/// In anonymous JSON maps, encode optionals like nullable report fields.
+/// ToJson on Some(value) by itself produces a one-element array.
+fn[T : ToJson] nullable(value : T?) -> Json {
+  match value {
+    None => Json::null()
+    Some(v) => Json(v)
+  }
+}
+
+///|
 /// Additive attribution fields: KILLED mutants carry the structured
 /// failure records that caught them. `attribution: "unavailable"` marks
 /// a kill where the oracle emitted nothing parseable (older moon,
@@ -12,6 +22,8 @@ fn json_mutation(result : MutationResult) -> JsonMutation {
   }
   {
     id: mutation_id(result.mutation),
+    context: None,
+    diagnostic: None,
     path: result.mutation.path,
     line: result.mutation.line,
     column: result.mutation.column,
@@ -63,6 +75,7 @@ fn build_report(
   diff_excluded~ : Int32 = 0,
   diff_metadata~ : JsonDiffSelection? = None,
   mutation_engine~ : String = "per-mutant",
+  targeted~ : Bool = false,
 ) -> JsonReport {
   let {
     baseline_duration_ms,
@@ -75,31 +88,23 @@ fn build_report(
   } = run
   {
     schema: 4,
+    verification: verification_status(results, skipped),
+    quality_exit_code: None,
+    recheck: None,
+    options: None,
     execution: "completed",
     mutation_engine,
     run_id,
     diagnostics: Json::null(),
-    selection: {
-      version: 1,
-      scope: if diff_metadata is Some(_) {
-        "diff"
-      } else {
-        "configured"
-      },
-      discovered: discovered.unwrap_or(
-        results.length() + inactive.length() + diff_excluded,
-      ),
+    selection: selection_info(
+      discovered.unwrap_or(results.length() + inactive.length() + diff_excluded),
       diff_excluded,
-      target_inactive: inactive.length(),
-      shard_excluded: 0,
-      selected: results.length(),
-      classified: results.length(),
-      diff: match diff_metadata {
-        Some(value) => @json.to_json(value)
-        None => Json::null()
-      },
-      shard: Json::null(),
-    },
+      diff_metadata,
+      targeted,
+      results.length(),
+      inactive.length(),
+      results.length(),
+    ),
     module_path: root,
     turtles_version,
     moon_version,
@@ -156,10 +161,14 @@ async fn write_output_dir(
 
 ///|
 async fn write_json_report(path : String, report : JsonReport) -> Unit {
+  write_document(path, @json.to_json(report))
+}
+
+///|
+async fn write_document(path : String, doc : Json) -> Unit {
   let parent = @path.Path(path).dirname().to_string()
   if parent != "" {
     @fs.mkdir(parent, recursive=true, allow_exist=true)
   }
-  let output = @json.to_json(report).stringify(indent=2) + "\n"
-  @fs.write_file(path, output)
+  replace_output(path, doc.stringify(indent=2) + "\n")
 }

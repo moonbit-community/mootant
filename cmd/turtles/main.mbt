@@ -1,10 +1,4 @@
 ///|
-async fn execute() -> Int32 {
-  let config = parse_args(@env.args())
-  execute_with_config(config)
-}
-
-///|
 /// `moon --version`, best-effort — the report records it so --iterate can
 /// refuse to reuse verdicts produced by a different toolchain.
 async fn capture_moon_version() -> String? {
@@ -53,37 +47,14 @@ async fn fingerprint_files(root : String) -> Map[String, String] {
 }
 
 ///|
-/// Print the mutants a run would classify. With an explicit --target,
-/// Moon's dry-run on a pristine temporary reference decides which files
-/// compile for the backend — inactive mutants are reported but never
-/// listed as mutants, and no baseline or mutant test runs.
-async fn print_mutation_list(
-  root : String,
-  mutations : Array[Mutation],
-  skipped_blocks : Array[SkippedBlock],
-  target : String?,
-  diff_snapshots~ : Map[String, Bytes]? = None,
-) -> Unit {
-  print_mutation_list_interposed(
-    root,
-    mutations,
-    skipped_blocks,
-    target,
-    () => (),
-    diff_snapshots~,
-  )
-}
-
-///|
 /// The callback lets tests deterministically model an edit during planning.
-async fn print_mutation_list_interposed(
+async fn plan_mutation_list(
   root : String,
   mutations : Array[Mutation],
-  skipped_blocks : Array[SkippedBlock],
   target : String?,
   after_plan : async () -> Unit,
   diff_snapshots~ : Map[String, Bytes]? = None,
-) -> Unit {
+) -> (Array[Mutation], Array[Mutation]) {
   match diff_snapshots {
     Some(snapshots) => verify_diff_snapshots(root, snapshots)
     None => ()
@@ -116,43 +87,32 @@ async fn print_mutation_list_interposed(
     Some(snapshots) => verify_diff_snapshots(root, snapshots)
     None => ()
   }
-  for mutation in listed {
-    if diff_snapshots is Some(_) {
-      println(
-        "\{describe_mutation(mutation)} [\{visibility_name(mutation.visibility)}] [\{mutation_id(mutation)}]",
-      )
-    } else {
-      println(
-        "\{describe_mutation(mutation)} [\{visibility_name(mutation.visibility)}]",
-      )
-    }
-  }
-  for block in skipped_blocks {
-    println("  \{block.path}:\{block.line} (skipped)")
-  }
-  match target {
-    Some(selected) => {
-      println(
-        "Target \{selected}: \{inactive.length()} target-inactive mutation(s) not listed",
-      )
-      for file in unique_sorted_paths(inactive) {
-        println("  target-inactive: \{file}")
-      }
-    }
-    None => ()
-  }
+  (listed, inactive)
 }
 
 ///|
-async fn execute_with_config(config : Config) -> Int32 {
-  let root = @fs.realpath(config.dir)
-  ensure_moonbit_module(root)
-  let project_config = load_project_config(root)
-  // `--operators` replaces the turtles.toml list wholesale.
-  let project_config = match config.operators {
-    Some(groups) => { ..project_config, operators: Some(groups), }
-    None => project_config
+async fn run_cli(root : String, log : RunJournal) -> Int32 {
+  let request = requested_recheck(root, log)
+  let config = match request {
+    Some(r) => { ..log.config, target: r.target, }
+    None => log.config
   }
+  let project = load_project_config(root)
+  let operators = match config.operators {
+    Some(groups) => Some(groups)
+    None =>
+      match request {
+        Some(r) => Some(r.groups)
+        None => project.operators
+      }
+  }
+  let project_config = { ..project, operators, }
+  let options_json = selection_options(config, project_config)
+  let output_dir = log.dir
+  let default_dir = config.output_dir is None
+  let targeted = request is Some(_)
+  let journal = Some(log)
+  log.stage = "discovery"
   let diff : (DiffInputs, JsonDiffSelection)? = match config.in_diff {
     Some(path) => {
       let raw = read_diff_limited(path, 64 * 1024 * 1024)
@@ -179,72 +139,97 @@ async fn execute_with_config(config : Config) -> Int32 {
     Some((inputs, _)) => Some(inputs.snapshots)
     None => None
   }
-  let moon_version = capture_moon_version()
   let skipped : Array[SkippedFile] = []
   let skipped_blocks : Array[SkippedBlock] = []
   let discovered_mutations = discover_mutations(
     root,
-    config.file_filter,
+    None,
     project_config,
     skipped,
     skipped_blocks,
     snapshot_sources=snapshots,
+    file_filters=config.file_filters,
   )
   let (mutations, diff_excluded, diff_metadata) = match diff {
     Some((inputs, metadata)) => {
       let selection = select_diff_mutations(inputs, discovered_mutations)
       (selection.mutations, selection.excluded, Some(metadata))
     }
-    None => (discovered_mutations, 0, None)
+    None =>
+      match request {
+        Some(r) => (select_recheck(discovered_mutations, r, log), 0, None)
+        None => (discovered_mutations, 0, None)
+      }
   }
   match snapshots {
     Some(snapshot) => verify_diff_snapshots(root, snapshot)
     None => ()
   }
   if diff_metadata is Some(_) {
-    println(
+    progress(
+      journal,
       "Diff selection: \{mutations.length()} selected, \{diff_excluded} excluded before target filtering (represented new side only).",
     )
     if mutations.is_empty() {
-      println(
-        "No mutants selected; use a full run without --in-diff to assess changes outside added source lines, including test-only changes.",
+      progress(
+        journal, "No mutants selected; use a full run without --in-diff to assess changes outside added source lines, including test-only changes.",
       )
     }
   }
   if mutations.is_empty() {
-    println("No mutations found.")
+    progress(journal, "No mutations found.")
   } else {
-    println("Found \{mutations.length()} mutation(s).")
+    progress(journal, "Found \{mutations.length()} mutation(s).")
   }
   if skipped.length() > 0 {
-    println("Skipped \{skipped.length()} file(s) that failed to parse:")
+    progress(
+      journal,
+      "Skipped \{skipped.length()} file(s) that failed to parse:",
+    )
     for entry in skipped {
-      println("  \{entry.path}: \{entry.error}")
+      progress(journal, "  \{entry.path}: \{entry.error}")
     }
   }
   if skipped_blocks.length() > 0 {
-    println(
+    progress(
+      journal,
       "Skipped \{skipped_blocks.length()} block(s) marked with a turtles skip marker.",
     )
   }
   if config.list {
-    print_mutation_list(
+    log.stage = "plan"
+    let (listed, inactive) = plan_mutation_list(
       root,
       mutations,
-      skipped_blocks,
       config.target,
+      () => (),
       diff_snapshots=snapshots,
+    )
+    if targeted && !inactive.is_empty() {
+      log.unverified = inactive.map(mutation_id)
+      log.reason = Some("target_inactive")
+      fail(
+        "UNVERIFIED: inactive IDs for this target: " + log.unverified.join(", "),
+      )
+    }
+    let selection = selection_info(
+      discovered_mutations.length(),
+      diff_excluded,
+      diff_metadata,
+      targeted,
+      listed.length(),
+      inactive.length(),
+      0,
+    )
+    emit_list(
+      root, config, log, listed, inactive, skipped_blocks, skipped, selection, options_json,
     )
     return 0
   }
-
+  let moon_version = capture_moon_version()
   let files = fingerprint_files(root)
   let mutation_engine = configured_mutation_engine(config.schemata)
-  let (output_dir, default_dir) = match config.output_dir {
-    Some(dir) => (dir, false)
-    None => (path_join(root, ".turtles"), true)
-  }
-  let reuse = if config.iterate && !config.affected {
+  let reuse = if config.iterate && !config.affected && !targeted {
     iterate_reuse(
       output_dir,
       mutations,
@@ -252,10 +237,15 @@ async fn execute_with_config(config : Config) -> Int32 {
       moon_version,
       config.target,
       mutation_engine,
+      journal~,
     )
   } else {
-    if config.iterate && config.affected {
-      println("Iterate: --affected runs fresh because test scope may differ")
+    if config.iterate && targeted {
+      progress(journal, "Iterate: targeted rechecks always run fresh")
+    } else if config.iterate && config.affected {
+      progress(
+        journal, "Iterate: --affected runs fresh because test scope may differ",
+      )
     }
     Array::make(mutations.length(), None)
   }
@@ -280,21 +270,32 @@ async fn execute_with_config(config : Config) -> Int32 {
     reuse,
     options,
     diff_snapshots=snapshots,
-    expected_files=if snapshots is Some(_) || config.iterate {
+    journal~,
+    expected_files=if snapshots is Some(_) ||
+      config.iterate ||
+      targeted ||
+      config.agent {
       Some(files)
     } else {
       None
     },
   )
+  enter_stage(journal, "publication")
+  if (targeted || config.agent) &&
+    !fingerprints_match(files, fingerprint_files(root)) {
+    log.unverified = run.results.map(r => mutation_id(r.mutation))
+    log.reason = Some("inputs_changed")
+    fail(
+      "module inputs changed during the run. Recheck against the current source and tests",
+    )
+  }
   let results = run.results
   let regressions = if config.emit_regressions {
     write_regression_templates(output_dir, results)
   } else {
     []
   }
-  let run_temp = @fs.tmpdir(prefix="turtles-run")
-  let run_id = @path.Path(run_temp).basename().to_owned()
-  force_rmdir(run_temp)
+  let run_id = log.id
   let report = build_report(
     root,
     moon_version,
@@ -308,38 +309,62 @@ async fn execute_with_config(config : Config) -> Int32 {
     diff_excluded~,
     diff_metadata~,
     mutation_engine~,
+    targeted~,
   )
-  for line in summary_lines(report, config.fail_under) {
-    println(line)
-  }
-  write_output_dir(output_dir, root, results, report, default_dir)
-  if config.emit_regressions {
-    println("  regressions: \{regressions.length()} template(s)")
-  }
-  match run.properties {
-    Some(list) => println("  properties: \{list.length()} suggestion(s)")
-    None => ()
-  }
-  println("  report:    \{path_join(output_dir, "report.json")}")
-  match config.json_report {
-    Some(path) => {
-      write_json_report(path, report)
-      println("  json:      \{path}")
-    }
-    None => ()
-  }
-
-  let attention = needs_attention(results)
-  if attention.length() > 0 {
-    println("")
-    println("Mutants needing attention:")
-    for result in attention {
-      println("  \{describe_result(result)}")
-    }
-  }
-
   let { survived, timeout, score, .. } = report.summary
-  final_exit_code(survived, timeout, score, config.fail_under)
+  let strict = (config.agent || targeted) &&
+    report.verification is ("empty" | "no_viable" | "incomplete")
+  let unresolved = targeted && results.any(r => r.outcome != Killed)
+  let code = if strict || unresolved {
+    1
+  } else {
+    final_exit_code(survived, timeout, score, config.fail_under)
+  }
+  if targeted {
+    log.unverified = results
+      .filter(r => r.outcome is (Unviable | Timeout))
+      .map(r => mutation_id(r.mutation))
+  }
+  let report = {
+    ..report,
+    verification: if targeted && !log.unverified.is_empty() {
+      "unverified"
+    } else {
+      report.verification
+    },
+    options: Some(options_json),
+    quality_exit_code: Some(code),
+    recheck: request.map(r => recheck_status(r, results, files)),
+    diagnostics: log.diagnostics(),
+  }
+  log.quality = Some(code)
+  enrich_findings(report, results, config, log)
+  write_output_dir(output_dir, root, results, report, default_dir)
+  log.published = true
+  let report_path = path_join(output_dir, "report.json")
+  if config.json_report is Some(path) {
+    log.stage = "export"
+    if !is_canonical_export(path, output_dir) {
+      write_json_report(path, report)
+    }
+  }
+  log.reason = Some(report.verification)
+  log.stage = "completed"
+  log.save("completed", Some(code), None)
+  emit_report(report, report_path, config)
+  if config.format == Text && !config.agent {
+    let attention = needs_attention(results)
+    if !attention.is_empty() {
+      println("")
+      println("Mutants needing attention:")
+      for result in attention {
+        println(
+          "  \{describe_result(result)} [\{mutation_id(result.mutation)}]",
+        )
+      }
+    }
+  }
+  code
 }
 
 ///|
@@ -374,17 +399,6 @@ fn final_exit_code(
 }
 
 ///|
-async fn main {
-  let exit_code = execute() catch {
-    error => {
-      @stdio.stderr.write("turtles: \{error}\n")
-      2
-    }
-  }
-  @env.exit(exit_code)
-}
-
-///|
 fn describe_mutation(mutation : Mutation) -> String {
   "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{mutation.replacement}"
 }
@@ -410,15 +424,15 @@ fn summary_lines(report : JsonReport, threshold : Double?) -> Array[String] {
     lines.push("  reused:    \{s.reused}")
   }
   lines.push("  score:     \{s.score}%")
-  if report.selection.scope == "diff" {
+  if report.selection.scope != "configured" {
     lines.push(
       "  scope:     score applies only to selected mutants, not the full module",
     )
-    if report.mutants.is_empty() {
-      lines.push(
-        "  empty:     100% is the empty-set score, not a full-module result",
-      )
-    }
+  }
+  if report.mutants.is_empty() {
+    lines.push("  empty:     100% is the empty-set score. No mutants verified.")
+  } else if s.killed + s.survived + s.timeout == 0 {
+    lines.push("  empty:     no viable mutants verified")
   }
   for
     (label, split) in [

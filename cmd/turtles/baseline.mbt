@@ -10,10 +10,20 @@ async fn validate_workspace(
   timeout_ms : Int32,
   timeout_command : String?,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> (Int64, Int64) {
+  enter_stage(journal, "baseline-check")
   let check_started = @async.now()
   match
-    run_moon_command(workspace, ["check"], timeout_ms, timeout_command, target~) {
+    run_moon_command(
+      workspace,
+      ["check"],
+      timeout_ms,
+      timeout_command,
+      target~,
+      journal~,
+      phase="baseline-check",
+    ) {
     CommandSuccess => ()
     CommandFailure =>
       fail(
@@ -29,6 +39,7 @@ async fn validate_workspace(
     timeout_ms,
     timeout_command,
     target~,
+    journal~,
   )
   (check_ms, test_ms)
 }
@@ -47,7 +58,9 @@ async fn baseline_test_run(
   timeout_ms : Int32,
   timeout_command : String?,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> Int64 {
+  enter_stage(journal, "baseline-test")
   let test_args = mutant_test_args(None)
   let baseline = Workspace::capture(workspace, reference)
   let first_started = @async.now()
@@ -57,6 +70,8 @@ async fn baseline_test_run(
     timeout_ms,
     timeout_command,
     target~,
+    journal~,
+    phase="baseline-test",
   )
   let first_ms = @async.now() - first_started
   match first {
@@ -73,6 +88,8 @@ async fn baseline_test_run(
     timeout_ms,
     timeout_command,
     target~,
+    journal~,
+    phase="baseline-test",
   )
   let second_ms = @async.now() - second_started
   match second {
@@ -96,7 +113,20 @@ async fn baseline_test_run(
       }
       _ => ()
     }
-    fail("temporary workspace failed `moon test`; refusing to classify mutants")
+    let failures = first_kills
+      .unwrap_or([])
+      .iter()
+      .take(3)
+      .map(describe_kill)
+      .collect()
+    let detail = if failures.is_empty() {
+      ""
+    } else {
+      ": " + failures.join(", ")
+    }
+    fail(
+      "temporary workspace failed `moon test`; refusing to classify mutants\{detail}",
+    )
   }
   if first_ms > second_ms {
     first_ms

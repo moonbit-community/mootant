@@ -16,9 +16,15 @@ fn print_help() -> Unit {
       #|      --timeout <SECS>    Per-command timeout (default: 60)
       #|  -j, --jobs <N>          Run up to N mutants in parallel (default: 1)
       #|      --fail-under <PCT>  Exit 1 if the mutation score is below PCT (0-100)
-      #|      --file <TEXT>       Only mutate source paths containing TEXT
+      #|      --file <TEXT>       Match path substrings (repeat for alternatives)
       #|      --in-diff <FILE>    Select mutants intersecting validated added lines
-      #|      --json <PATH>       Write a JSON report to PATH
+      #|      --only <ID>         Recheck exact IDs (repeat or comma-separate)
+      #|      --rerun-survivors   Recheck prior SURVIVED and TIMEOUT IDs
+      #|      --from-report <FILE>  Choose the completed report for --rerun-survivors
+      #|      --agent             Compact findings, witnesses and recheck commands
+      #|      --format <FORMAT>   stdout: text (default), json, or jsonl
+      #|      --json <PATH>       Export report or list as JSON (- for stdout)
+      #|      --retain-logs       Keep bounded command logs, which may contain secrets
       #|      --output-dir <DIR>  Report + survivor diffs (default: <dir>/.turtles)
       #|      --iterate           Reuse KILLED/UNVIABLE from the previous report
       #|      --timeout-multiplier <N>  Timeout = N x baseline (floor 10s)
@@ -35,8 +41,27 @@ fn print_help() -> Unit {
       #|      --list              List mutations without running tests
       #|      --version           Print the turtles version and exit
       #|  -h, --help              Print help
+      #|
+      #|Default groups: comparison, boolean, arithmetic, literal, condition
+      #|  turtles --list --format json
+      #|  turtles --agent --file src/math.mbt --pbt-witness
+      #|  turtles --agent --rerun-survivors
+      #|Exit 0: listed or gate passed. Exit 1: survivor, timeout or gate missed.
+      #|Agent runs also exit 1 for no viable mutants or skipped files.
+      #|Exit 2: invalid arguments, unverified ID, setup, baseline or output error.
+      #|Read last-run.json before using report.json. Empty scores prove nothing.
     ),
   )
+}
+
+///|
+fn option_value(args : Array[String], index : Int32) -> String raise {
+  guard index + 1 < args.length() &&
+    args[index + 1] != "" &&
+    (!args[index + 1].has_prefix("-") || args[index + 1] == "-") else {
+    fail("\{args[index]} requires a value (use ./ for paths starting with '-')")
+  }
+  args[index + 1]
 }
 
 ///|
@@ -47,7 +72,13 @@ fn parse_args(args : Array[String]) -> Config raise {
   let mut jobs = 1
   let mut fail_under : Double? = None
   let mut list = false
-  let mut file_filter : String? = None
+  let file_filters = []
+  let only : Array[String] = []
+  let mut rerun_survivors = false
+  let mut from_report = None
+  let mut retain_logs = false
+  let mut agent = false
+  let mut format : OutputFormat? = None
   let mut in_diff : String? = None
   let mut json_report : String? = None
   let mut timeout_multiplier : Double? = None
@@ -79,22 +110,48 @@ fn parse_args(args : Array[String]) -> Config raise {
         println("turtles \{turtles_version}")
         @env.exit(0)
       }
+      "--agent" => agent = true
+      "--retain-logs" => retain_logs = true
+      "--rerun-survivors" => rerun_survivors = true
+      "--from-report" => {
+        guard from_report is None else {
+          fail("--from-report may only be given once")
+        }
+        from_report = Some(option_value(args, i))
+        i += 1
+      }
+      "--only" => {
+        for raw in option_value(args, i).split(",") {
+          let id = raw.trim().to_owned()
+          guard generated_name(id, "") else {
+            fail("--only expects m- followed by 16 hex digits: \{id}")
+          }
+          if !only.contains(id) {
+            only.push(id)
+          }
+        }
+        i += 1
+      }
+      "--format" => {
+        guard format is None else { fail("--format may only be given once") }
+        format = Some(
+          match option_value(args, i) {
+            "text" => Text
+            "json" => JsonOutput
+            "jsonl" => JsonLines
+            _ => fail("--format expects text, json or jsonl")
+          },
+        )
+        i += 1
+      }
       "-d" | "--dir" => {
-        guard i + 1 < args.length() else { fail("--dir requires a path") }
-        i = i + 1
-        dir = args[i]
+        dir = option_value(args, i)
+        i += 1
       }
       "--target" => {
-        guard i + 1 < args.length() else { fail("--target requires a target") }
         guard target is None else { fail("--target may only be given once") }
-        i = i + 1
-        // turtles keeps no backend list: moon owns target validity, so new
-        // backends work without a turtles release. Only the missing/empty
-        // value is an argument error here.
-        guard args[i] != "" else {
-          fail("--target requires a non-empty target")
-        }
-        target = Some(args[i])
+        target = Some(option_value(args, i))
+        i += 1
       }
       "--timeout" => {
         guard i + 1 < args.length() else { fail("--timeout requires seconds") }
@@ -106,9 +163,8 @@ fn parse_args(args : Array[String]) -> Config raise {
         timeout_ms = seconds * 1000
       }
       "--file" => {
-        guard i + 1 < args.length() else { fail("--file requires text") }
-        i = i + 1
-        file_filter = Some(args[i])
+        file_filters.push(option_value(args, i))
+        i += 1
       }
       "--in-diff" => {
         guard in_diff is None else { fail("--in-diff may only be given once") }
@@ -122,9 +178,9 @@ fn parse_args(args : Array[String]) -> Config raise {
         in_diff = Some(args[i])
       }
       "--json" => {
-        guard i + 1 < args.length() else { fail("--json requires a path") }
-        i = i + 1
-        json_report = Some(args[i])
+        guard json_report is None else { fail("--json may only be given once") }
+        json_report = Some(option_value(args, i))
+        i += 1
       }
       "-j" | "--jobs" => {
         guard i + 1 < args.length() else { fail("--jobs requires a count") }
@@ -176,11 +232,11 @@ fn parse_args(args : Array[String]) -> Config raise {
         pbt_amplify = Some(factor)
       }
       "--output-dir" => {
-        guard i + 1 < args.length() else {
-          fail("--output-dir requires a path")
+        guard output_dir is None else {
+          fail("--output-dir may only be given once")
         }
-        i = i + 1
-        output_dir = Some(args[i])
+        output_dir = Some(option_value(args, i))
+        i += 1
       }
       "--timeout-multiplier" => {
         guard i + 1 < args.length() else {
@@ -202,14 +258,39 @@ fn parse_args(args : Array[String]) -> Config raise {
     }
     i = i + 1
   }
+  guard !rerun_survivors || only.is_empty() else {
+    fail("--only and --rerun-survivors are mutually exclusive")
+  }
+  guard from_report is None || rerun_survivors else {
+    fail("--from-report requires --rerun-survivors")
+  }
+  if rerun_survivors || !only.is_empty() {
+    guard in_diff is None else {
+      fail("recheck IDs directly without --in-diff")
+    }
+  }
+  if json_report == Some("-") {
+    guard format is None || format == Some(JsonOutput) else {
+      fail("--json - requires --format json")
+    }
+    format = Some(JsonOutput)
+    json_report = None
+  }
   {
+    executable: args.get(0).unwrap_or("turtles"),
+    format: format.unwrap_or(Text),
+    agent,
+    only,
+    rerun_survivors,
+    from_report,
+    retain_logs,
     dir,
     target,
     timeout_ms,
     jobs,
     fail_under,
     list,
-    file_filter,
+    file_filters,
     in_diff,
     json_report,
     timeout_multiplier,

@@ -281,6 +281,7 @@ async test "schemata rechecks a direct timeout with Moon and the same mutant ID"
       1,
       None,
       {
+        journal: None,
         check_timeout_ms: 3000,
         test_timeout_ms: 3000,
         timeout_command,

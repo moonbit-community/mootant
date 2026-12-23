@@ -44,14 +44,29 @@ fn ProjectConfig::operator_enabled(
 }
 
 ///|
+#derive(Eq)
+priv enum OutputFormat {
+  Text
+  JsonOutput
+  JsonLines
+}
+
+///|
 struct Config {
+  executable : String
+  format : OutputFormat
+  agent : Bool
+  only : Array[String]
+  rerun_survivors : Bool
+  from_report : String?
+  retain_logs : Bool
   dir : String
   target : String?
   timeout_ms : Int32
   jobs : Int32
   fail_under : Double?
   list : Bool
-  file_filter : String?
+  file_filters : Array[String]
   in_diff : String?
   json_report : String?
   timeout_multiplier : Double?
@@ -106,6 +121,8 @@ struct MutationResult {
 ///|
 #derive(ToJson)
 struct JsonMutation {
+  context : FindingContext?
+  diagnostic : Json?
   id : String
   path : String
   line : Int32
@@ -187,6 +204,7 @@ struct JsonDiffSelection {
 ///|
 #derive(ToJson)
 struct JsonSelection {
+  id_excluded : Int32?
   version : Int32
   scope : String
   discovered : Int32
@@ -202,6 +220,10 @@ struct JsonSelection {
 ///|
 #derive(ToJson(fields(module_path(rename="module"))))
 struct JsonReport {
+  verification : String
+  quality_exit_code : Int32?
+  recheck : Json?
+  options : Json?
   schema : Int32
   execution : String
   mutation_engine : String

@@ -138,11 +138,11 @@ async fn prepare_diff_inputs(
   for section in sections {
     let path = section.new_path
     if section.binary {
-      println("  diff excluded: \{path} (binary section)")
+      stderr_line("  diff excluded: \{path} (binary section)")
       continue
     }
     if path == "/dev/null" {
-      println("  diff excluded: \{section.old_path} (deleted source)")
+      stderr_line("  diff excluded: \{section.old_path} (deleted source)")
       continue
     }
     if !path.has_suffix(".mbt") {

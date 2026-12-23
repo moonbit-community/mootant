@@ -468,6 +468,7 @@ async fn prepare_schemata(
   test_timeout_ms : Int32,
   timeout_command : String?,
   target~ : String? = None,
+  journal~ : RunJournal? = None,
 ) -> SchemataPlan {
   let schemata_ref = path_join(temp, "schemata-ref")
   let fallback : SchemataPlan = {
@@ -554,6 +555,8 @@ async fn prepare_schemata(
         check_timeout_ms,
         timeout_command,
         target~,
+        journal~,
+        phase="schemata-check",
       ) {
       CommandSuccess => {
         check_ok = true
@@ -637,6 +640,8 @@ async fn prepare_schemata(
     test_timeout_ms * 2,
     timeout_command,
     target~,
+    journal~,
+    phase="schemata-sanity",
   )
   let verbose_log = read_moon_output(warm_worker).unwrap_or("")
   let restored = try {
@@ -646,7 +651,7 @@ async fn prepare_schemata(
     _ => false
   }
   if !restored || sanity != CommandSuccess {
-    println(
+    stderr_line(
       "warning: schemata ID=0 sanity test did not pass; falling back to per-mutant compilation",
     )
     force_rmdir(warm_worker) catch {
@@ -655,11 +660,18 @@ async fn prepare_schemata(
     return fallback
   }
   let direct_plan = build_and_verify_direct_plan(
-    warm_worker, schemata_ref, warm_manifest, verbose_log, test_timeout_ms, timeout_command,
+    warm_worker,
+    schemata_ref,
+    warm_manifest,
+    verbose_log,
+    test_timeout_ms,
+    timeout_command,
+    journal~,
   )
   match direct_plan {
     Some(dp) =>
-      println(
+      progress(
+        journal,
         "Direct runner: \{dp.commands.length()} test command(s) verified (\{dp.expected_total} tests)",
       )
     None => ()

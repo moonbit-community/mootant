@@ -60,18 +60,15 @@ and authenticity, and for associating the fingerprints with the intended PR
 inputs. Replaying an old report and its old trusted manifest together defeats
 that assumption.
 
-The current producer creates `run_id` after classification and exposes it
-only in the report. Stock turtles therefore cannot supply the independent ID
-observation by itself. A trusted caller with a separate producer-side
-observation is required for real runs. This slice defines and tests the offline
-contract with synthetic fixtures. Producer instrumentation and CI integration
-are follow-up work.
+The checkout CLI emits its run ID in the JSONL start event and stores it in
+`last-run.json`. A trusted caller must still bind the invocation, checkout,
+selection and exact report bytes independently. The offline validator accepts
+only completed diff reports with null diagnostics.
 
 ## Rechecking a warning
 
-The rerun entry is a structured instruction to repeat the original invocation
-with the same checkout, diff, toolchain, target, and options, then locate the
-specified ID in the new report. Use `--in-diff … --list` with matching selection
-options to inspect the scope first. The current CLI runs the selected scope as
-a whole. Mutant IDs include byte offsets and can change after edits. If the
-identity changes or the ID is absent, the previous mutant remains unverified.
+Use `--only <ID>` with the matching module and target to rediscover one
+mutation and run fresh tests. For comparable PR selection counts, repeat the
+original diff run with the same options. An ID includes byte offsets and can
+change after a source edit. A missing ID remains unverified. See the
+[agent CLI guide](agent-cli.md) for rechecking a saved report.

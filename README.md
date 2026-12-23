@@ -56,6 +56,27 @@ Every mutant runs in its own temporary workspace; on a small module the whole ru
 
 The examples below describe the published 0.5.0 release, including `--in-diff` and schema 4. Source CI and release builds follow the latest stable MoonBit compiler/core; 0.5.0 has been checked with `moon 0.1.20261117` / `moonc 0.10.21+06da1ed44`. When upgrading from 0.4.7, update the toolchain and regenerate reports: `--iterate` does not reuse schema-3 verdicts. The checkout-free CI for historical 0.4.7 still uses MoonBit `0.10.16+b1a0e846e`.
 
+## Agent workflow (current checkout)
+
+Try the boundary fixture from the repository root. For your own project,
+replace the fixture path with your module directory and select the relevant
+operators. Installed builds with these flags can use `turtles` in place of `moon run cmd/turtles --`.
+
+```sh
+moon run cmd/turtles -- --dir fixtures/boundary --operators boundary --list --format json
+moon run cmd/turtles -- --dir fixtures/boundary --operators boundary --agent
+# The fixture has two survivors. Exit 1 is expected.
+moon run cmd/turtles -- --dir fixtures/boundary --agent --rerun-survivors
+```
+
+Use `--only <ID>` for one mutant. All previews print IDs. `--agent` shows
+focused findings and recheck commands. Add `--format json` for a single
+document or `--format jsonl` for events. Progress goes to stderr. A run can
+complete with exit 1. On exit 2 check the error and `last-run.json` before
+reading any previous report. An empty agent run exits 1. The
+[agent CLI guide](docs/agent-cli.md) covers rechecks, verification states,
+bounded failure logs, `--retain-logs` and output schemas.
+
 ## Typical local usage
 
 ```sh
@@ -85,7 +106,7 @@ turtles --dir . --operators schedule,force,representative --list  # preview orde
 turtles --dir . --jobs 4
 ```
 
-`--jobs N` runs up to `N` mutants concurrently (validated as a positive integer; default `1`). Each worker gets a persistent `worker-N` workspace with a warm `_build`, restored to its snapshot after every mutant, and the baseline `moon check` + `moon test` runs exactly once before any mutant. Results and the JSON report are always ordered by discovery order, not completion order — parallelism never makes reports flaky.
+`--jobs N` runs up to `N` mutants concurrently (validated as a positive integer; default `1`). Each worker gets a persistent `worker-N` workspace with a warm `_build`, restored to its snapshot after every mutant, and the baseline runs one `moon check` and two `moon test` passes before classifying any mutant. Results and the JSON report are always ordered by discovery order, not completion order — parallelism never makes reports flaky.
 
 `--target` passes the selected MoonBit backend to the baseline, mutant checks and tests, the `--affected` test plan, and mutant selection itself. Moon's own `moon test --dry-run` plan decides which source files compile for the backend — mutants in files it does not select are reported **target-inactive**: visible in the console and report, never classified (so they can never inflate the survivor set), and excluded from the score. `--target all` unions Moon's standard backends, `--target js --list` previews exactly what a js run would classify, and any non-empty target value is forwarded for moon to validate — turtles keeps no backend list. The report records the target, and `--iterate` never reuses verdicts from another target.
 
@@ -122,7 +143,7 @@ score = killed / viable * 100     where viable = killed + survived + timeout
 - `UNVIABLE` mutants (which fail `moon check`) are excluded from the score entirely.
 - Target-inactive mutants (files the selected `--target` does not compile) are excluded too — they are never classified.
 - `TIMEOUT` mutants count as *not killed* — a mutant that makes your tests hang drags the score down instead of being silently forgiven.
-- An empty mutation set scores `100`.
+- An empty mutation set scores `100` for compatibility. Check `verification` and `selection.selected` first. Agent runs with no viable mutants exit 1.
 
 ## Reading results
 
@@ -270,7 +291,7 @@ pub fn also_skipped() -> Int {
 
 `--list` reports how many blocks were skipped this way.
 
-- CLI `--file` remains an additional filter on top of `turtles.toml`.
+- CLI `--file` remains an additional filter on top of `turtles.toml`. Repeated filters match any of the supplied substrings.
 - Test files remain excluded by default and cannot be enabled through this configuration.
 
 The configuration parser intentionally supports a small TOML-compatible subset: top-level arrays of double-quoted strings, comments, trailing commas, and multiline arrays. Unknown keys and operator groups are rejected instead of silently ignored.
@@ -337,7 +358,7 @@ Run `moon run scripts/verify-semantic.mbtx` to exercise the opt-in semantic grou
 
 ## Planned follow-ups
 
-JUnit reports, richer survivor context, and smarter default test selection are still open. The native executables are distributed as release assets; running turtles still requires the MoonBit toolchain.
+JUnit reports and smarter default test selection are still open. The native executables are distributed as release assets; running turtles still requires the MoonBit toolchain.
 
 ## Versioned native releases
 

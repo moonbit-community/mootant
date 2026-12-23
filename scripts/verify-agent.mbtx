@@ -1,0 +1,390 @@
+----
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+}
+----
+
+///|
+/// These are actual CLI invocations, with distinct stdout and stderr pipes.
+/// Run from the project root. All mutations and edits are in private copies.
+async fn command(
+  exe : String,
+  dir : String,
+  args : Array[String],
+  expected : Int32,
+) -> String {
+  let out = dir + "/stdout"
+  let err = dir + "/stderr"
+  let code = @process.run(
+    exe,
+    ["--dir", dir + "/module"] + args,
+    stdout=@process.redirect_to_file(out),
+    stderr=@process.redirect_to_file(err),
+  )
+  let text = @fs.read_file(out).text()
+  guard code == expected else {
+    fail(
+      "\{args.join(" ")} exited \{code} instead of \{expected}\n\{text}\n\{@fs.read_file(err).text()}",
+    )
+  }
+  text
+}
+
+///|
+async fn read(path : String) -> Json {
+  @json.parse(@fs.read_file(path).text())
+}
+
+///|
+async fn main {
+  let temp = @fs.tmpdir(prefix="turtles-agent")
+  defer @async.protect_from_cancel(() => @fs.rmdir(temp, recursive=true))
+  let args = @env.args()
+  let exe = if args.length() == 2 {
+    args[1]
+  } else {
+    guard @process.run("moon", ["build", "--target", "native", "cmd/turtles"]) ==
+      0 else {
+      fail("build failed")
+    }
+    @env.current_dir().unwrap() +
+    "/_build/native/debug/build/cmd/turtles/turtles.exe"
+  }
+  let root = temp + "/module"
+  let out = root + "/.turtles"
+  let report = out + "/report.json"
+  let status = out + "/last-run.json"
+  @fs.mkdir(root)
+  for
+    name in ["moon.mod", "moon.pkg", "comparisons.mbt", "comparisons_test.mbt"] {
+    @fs.write_file(
+      root + "/" + name,
+      @fs.read_file("fixtures/boundary/" + name),
+    )
+  }
+  let boundary = ["--operators", "boundary"]
+  let listing = command(
+    exe,
+    temp,
+    boundary + ["--list", "--format", "json", "--json", temp + "/plan.json"],
+    0,
+  )
+  assert_eq(@json.parse(listing), read(temp + "/plan.json"))
+  guard @json.parse(listing)
+    is {
+      "execution": "listed",
+      "mutants": Array(rows),
+      "selection": { "classified": 0, "selected": 4, .. },
+      ..
+    } &&
+    rows[0] is { "id": String(first), .. } else {
+    fail("bad plan")
+  }
+  assert_false(@fs.exists(out))
+  let before = temp + "/before.json"
+  let text = command(
+    exe,
+    temp,
+    boundary + ["--agent", "--jobs", "2", "--retain-logs", "--json", before],
+    1,
+  )
+  assert_true(
+    text.contains(first) &&
+    text.contains("below") &&
+    text.contains("x <= 10") &&
+    text.contains("--only"),
+  )
+  assert_false(text.contains("killed by"))
+  guard read(before)
+    is {
+      "run_id": String(prior),
+      "diagnostics": { "manifest": String(manifest), .. },
+      "verification": "attention",
+      "summary": { "survived": 2, .. },
+      ..
+    } else {
+    fail("no findings")
+  }
+  assert_true(
+    read(out + "/" + manifest)
+    is {
+      "state": "completed",
+      "process_exit_code": 1,
+      "commands": Array(commands),
+      ..
+    } &&
+    commands.length() >= 7,
+  )
+  let replay = temp + "/replay"
+  @fs.mkdir(replay)
+  let source = @fs.read_file(root + "/comparisons.mbt").text()
+  @fs.write_file(replay + "/comparisons.mbt", source)
+  assert_eq(
+    @process.run(
+      "git",
+      ["apply", out + "/survivors/" + first + ".diff"],
+      cwd=replay,
+    ),
+    0,
+  )
+  assert_eq(
+    @fs.read_file(replay + "/comparisons.mbt").text(),
+    source.replace_all(old="x < 10", new="x <= 10"),
+  )
+  let jsonl = command(
+    exe,
+    temp,
+    ["--only", first, "--format", "jsonl", "--output-dir", temp + "/single"],
+    1,
+  )
+  let events = []
+  for line in jsonl.trim().split("\n") {
+    events.push(@json.parse(line.to_owned()))
+  }
+  assert_true(events[0] is { "event": "start", .. })
+  assert_true(
+    events[events.length() - 2]
+    is { "event": "mutant", "mutant": { "outcome": "SURVIVED", .. }, .. },
+  )
+  assert_true(
+    events[events.length() - 1]
+    is {
+      "event": "summary",
+      "selection": { "scope": "ids", "selected": 1, .. },
+      ..
+    },
+  )
+  @fs.write_file(
+    root + "/strong_test.mbt",
+    "test \"exact threshold\" { assert_false(below(10))\n assert_false(above(10)) }\n",
+  )
+  let fixed = @json.parse(
+    command(
+      exe,
+      temp,
+      ["--rerun-survivors", "--agent", "--format", "json", "--iterate"],
+      0,
+    ),
+  )
+  guard fixed
+    is {
+      "recheck": {
+        "changed_files": ["strong_test.mbt"],
+        "source_run_id": String(previous),
+        "results": Array(results),
+        ..
+      },
+      "summary": { "reused": 0, "killed": 2, .. },
+      "findings": [],
+      ..
+    } &&
+    previous == prior &&
+    results.length() == 2 else {
+    fail("incorrect recheck: \{fixed.stringify()}")
+  }
+  for result in results {
+    assert_true(
+      result
+      is {
+        "previous": "SURVIVED",
+        "outcome": "KILLED",
+        "verified": true,
+        "killed_by": { "test_name": "exact threshold", .. },
+        ..
+      },
+    )
+  }
+  assert_true(
+    read(status) is { "state": "completed", "process_exit_code": 0, .. },
+  )
+  // A rejected writer must not mark the owner's run failed or touch its report.
+  let owned = @fs.read_file(status).binary()
+  let lock = @fs.open(out + "/.turtles.lock", mode=ReadWrite)
+  assert_true(lock.try_lock(Exclusive))
+  let contested = command(exe, temp, ["--format", "json"], 2)
+  lock.close()
+  assert_true(
+    @json.parse(contested) is { "event": "error", "stage": "setup", .. },
+  )
+  assert_eq(@fs.read_file(status).binary(), owned)
+  // Reserve the export staging file to force failure after canonical publication.
+  let destination = temp + "/blocked.json"
+  @fs.write_file(destination + ".turtles-next", "untouched")
+  let failed_export = @json.parse(
+    command(exe, temp, ["--format", "json", "--json", destination], 2),
+  )
+  assert_true(
+    failed_export
+    is {
+      "event": "error",
+      "stage": "export",
+      "execution": "completed",
+      "publication": "report_published",
+      ..
+    },
+  )
+  assert_eq(@fs.read_file(destination + ".turtles-next").text(), "untouched")
+  assert_true(
+    read(status)
+    is {
+      "state": "failed",
+      "quality_exit_code": 0,
+      "process_exit_code": 2,
+      "report": "report.json",
+      ..
+    },
+  )
+  let good = @fs.read_file(report).binary()
+  let exported = temp + "/export.json"
+  @fs.write_file(exported, good)
+  @fs.write_file(
+    root + "/broken_test.mbt",
+    "test \"deliberate failure\" { assert_eq(2, 3) }\n",
+  )
+  let failure = @json.parse(
+    command(exe, temp, ["--format", "json", "--json", exported], 2),
+  )
+  assert_eq(read(exported), failure)
+  guard failure
+    is {
+      "execution": "failed",
+      "run_id": String(failed),
+      "stage": "baseline-test",
+      "diagnostic": { "log": String(log), .. },
+      ..
+    } else {
+    fail("missing error evidence")
+  }
+  assert_true(
+    @fs.read_file(out + "/" + log).text().contains("deliberate failure"),
+  )
+  assert_true(
+    read(status)
+    is { "state": "failed", "run_id": String(current), "report": Null, .. } &&
+    current == failed,
+  )
+  assert_eq(@fs.read_file(report).binary(), good)
+  @fs.remove(root + "/broken_test.mbt")
+  assert_true(
+    @json.parse(command(exe, temp, ["--rerun-survivors", "--json", "-"], 2))
+    is { "execution": "failed", .. },
+  )
+  @fs.write_file(root + "/comparisons.mbt", "\n" + source)
+  let stale = @json.parse(
+    command(
+      exe,
+      temp,
+      ["--rerun-survivors", "--from-report", before, "--json", "-"],
+      2,
+    ),
+  )
+  assert_true(
+    stale is { "unverified": Array(missing), .. } && missing.length() == 2,
+  )
+  let empty = @json.parse(
+    command(exe, temp, ["--file", "typo", "--agent", "--json", "-"], 1),
+  )
+  assert_true(empty is { "verification": "empty", "quality_exit_code": 1, .. })
+  let bad = @json.parse(
+    command(exe, temp, ["--file", "--list", "--format", "jsonl"], 2),
+  )
+  assert_true(bad is { "event": "error", "stage": "arguments", .. })
+  // Two changes in one expression admit the same differential witness.
+  @fs.write_file(
+    root + "/tweak.mbt",
+    "pub fn tweak(a : Int, k : Int) -> Int { a + k * 2 }\n",
+  )
+  @fs.write_file(
+    root + "/tweak_test.mbt",
+    "test \"zero\" { assert_eq(tweak(3, 0), 3) }\n",
+  )
+  let pbt = @json.parse(
+    command(
+      exe,
+      temp,
+      ["--file", "tweak.mbt", "--agent", "--pbt-witness", "--format", "json"],
+      1,
+    ),
+  )
+  guard pbt is { "findings": Array(findings), .. } && findings.length() == 2 else {
+    fail("missing witnesses")
+  }
+  for m in findings {
+    assert_true(
+      m
+      is {
+        "witness": String(w),
+        "context": { "function": "tweak", "recheck": Array(_), .. },
+        ..
+      } &&
+      w != "none",
+    )
+  }
+  @fs.write_file(
+    root + "/loop.mbt",
+    "pub fn loop_value() -> Int {\n  let mut count = 0\n  while false { count = 1 }\n  count\n}\n",
+  )
+  @fs.write_file(
+    root + "/loop_test.mbt",
+    "test \"loop\" { assert_eq(loop_value(), 0) }\n",
+  )
+  let timed = @json.parse(
+    command(
+      exe,
+      temp,
+      [
+        "--file", "loop.mbt", "--timeout", "2", "--operators", "literal", "--agent",
+        "--format", "json",
+      ],
+      1,
+    ),
+  )
+  guard timed
+    is {
+      "findings": [
+        {
+          "outcome": "TIMEOUT",
+          "diagnostic": {
+            "phase": "mutant-test",
+            "outcome": "timeout",
+            "log": String(log),
+            ..
+          },
+          ..
+        },
+      ],
+      ..
+    } else {
+    fail("missing timeout evidence: \{timed.stringify()}")
+  }
+  assert_true(@fs.exists(out + "/" + log))
+  @fs.write_file(
+    root + "/loop_test.mbt",
+    "test \"fast test\" { assert_eq(1, 1) }\n",
+  )
+  let retried = @json.parse(
+    command(exe, temp, ["--rerun-survivors", "--format", "json"], 1),
+  )
+  assert_true(
+    retried
+    is {
+      "recheck": {
+        "results": [
+          {
+            "previous": "TIMEOUT",
+            "outcome": "SURVIVED",
+            "verified": false,
+            ..
+          },
+        ],
+        ..
+      },
+      ..
+    },
+  )
+  println("Agent CLI E2E passed")
+}

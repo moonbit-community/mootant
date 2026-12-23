@@ -329,6 +329,8 @@ async fn run_direct_test_plan(
   timeout_ms : Int32,
   timeout_command : String?,
   extra_env~ : Map[String, String] = Map([]),
+  journal~ : RunJournal? = None,
+  mutant_id~ : String? = None,
 ) -> (Outcome, Array[Kill]?, Int32) {
   let selected_cmds : Array[DirectTestCommand] = match packages {
     Some(allowed) => {
@@ -343,12 +345,14 @@ async fn run_direct_test_plan(
   let all_kills : Array[Kill] = []
   let mut total_completed = 0
   let started = @async.now()
+  let mut capture_ms = 0L
   for cmd in selected_cmds {
-    let elapsed = (@async.now() - started).to_int()
+    let elapsed = (@async.now() - started - capture_ms).to_int()
     let remaining = timeout_ms - elapsed
     if remaining <= 0 {
       return (Timeout, None, total_completed)
     }
+    let command_started = @async.now()
     let status = run_supervised_command(
       workspace,
       cmd.executable,
@@ -357,6 +361,23 @@ async fn run_direct_test_plan(
       timeout_command,
       extra_env~,
     )
+    let capturing = @async.now()
+    capture_command(
+      journal,
+      workspace,
+      if mutant_id is Some(_) {
+        "direct-test"
+      } else {
+        "direct-sanity"
+      },
+      mutant_id,
+      cmd.executable,
+      cmd.args,
+      status,
+      command_started,
+      remaining,
+    )
+    capture_ms += @async.now() - capturing
     if status == CommandTimeout {
       return (Timeout, None, total_completed)
     }
@@ -400,6 +421,7 @@ async fn build_and_verify_direct_plan(
   verbose_log : String,
   test_timeout_ms : Int32,
   timeout_command : String?,
+  journal~ : RunJournal? = None,
 ) -> DirectTestPlan? {
   if !direct_runner_enabled() {
     return None
@@ -435,6 +457,7 @@ async fn build_and_verify_direct_plan(
     None,
     test_timeout_ms * 2,
     timeout_command,
+    journal~,
   )
   sweep_workspace(warm_worker, schemata_ref, warm_manifest) catch {
     _ => {

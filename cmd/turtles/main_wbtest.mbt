@@ -32,30 +32,23 @@ async test "execute_with_config lists mutations or runs the pipeline" {
     @fs.mkdir(module_dir, recursive=true)
     write_order_fixture(module_dir)
     let report = path_join(temp, "report.json")
-    let base : Config = {
-      dir: module_dir,
-      target: None,
-      timeout_ms: 120000,
-      jobs: 1,
-      fail_under: None,
-      list: false,
-      file_filter: None,
-      in_diff: None,
-      json_report: Some(report),
-      timeout_multiplier: None,
-      iterate: false,
-      output_dir: Some(path_join(temp, "out")),
-      affected: false,
-      operators: None,
-      emit_regressions: false,
-      emit_properties: false,
-      pbt_witness: false,
-      pbt_amplify: None,
-      schemata: true,
-    }
+    let base = parse_args([
+      "turtles",
+      "--dir",
+      module_dir,
+      "--timeout",
+      "120",
+      "--json",
+      report,
+      "--output-dir",
+      path_join(temp, "out"),
+    ])
     let listed = execute_with_config({ ..base, list: true, })
     inspect(listed, content="0")
-    assert_true(!@fs.exists(report))
+    assert_true(
+      @json.parse(@fs.read_file(report).text()) is { "execution": "listed", .. },
+    )
+    assert_false(@fs.exists(path_join(temp, "out/report.json")))
     // The order fixture leaves one survivor by design, so the pipeline exits 1.
     let code = execute_with_config(base)
     inspect(code, content="1")
@@ -113,9 +106,8 @@ async test "diff listing rechecks live source after target planning" {
     let original = @fs.read_file(file).binary()
     let snapshots : Map[String, Bytes] = { "order.mbt": original }
     let result = Some(
-      print_mutation_list_interposed(
+      plan_mutation_list(
         root,
-        [],
         [],
         Some("native"),
         () => @fs.write_file(file, "changed after planning\n"),
@@ -126,12 +118,14 @@ async test "diff listing rechecks live source after target planning" {
     }
     assert_true(result is None)
     @fs.write_file(file, original)
-    print_mutation_list(
-      root,
-      [],
-      [],
-      Some("native"),
-      diff_snapshots=Some(snapshots),
+    ignore(
+      plan_mutation_list(
+        root,
+        [],
+        Some("native"),
+        () => (),
+        diff_snapshots=Some(snapshots),
+      ),
     )
   })
 }
@@ -152,6 +146,8 @@ async test "untargeted empty diff listing does not copy excluded nested module" 
       path_join(root, "nested/broken"),
       target=path_join(root, "absent"),
     )
-    print_mutation_list(root, [], [], None, diff_snapshots=Some(Map([])))
+    ignore(
+      plan_mutation_list(root, [], None, () => (), diff_snapshots=Some(Map([]))),
+    )
   })
 }

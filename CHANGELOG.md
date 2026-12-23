@@ -4,11 +4,19 @@
 
 ### Added
 
+- `--agent` shows focused findings, source edits, enclosing functions, available witnesses and recheck commands. `--format json`, `--format jsonl` and `--json -` support programmatic use.
+- `--only` and `--rerun-survivors` recheck exact mutants after test edits. `--from-report` selects a saved report. Rechecks distinguish missing IDs, timeouts and unviable edits from kills.
+- Atomic `last-run.json`, per-run diagnostics, bounded failure logs and optional `--retain-logs`. Raw output may contain private data. See the [agent CLI guide](docs/agent-cli.md).
+
 ### Changed
+
+- All mutation lists include IDs. An explicit `--list --json FILE` writes a plan. Repeated `--file` filters match alternatives. Missing option values can no longer consume `--list` as a filename.
 
 - Update `moonbitlang/async` to `0.22.11` and `moonbitlang/x` to `0.5.9` across the root module, fixtures, white-box tests, and standalone `.mbtx` validators; migrate `.mbtx` scripts to `----` frontmatter imports, deprecated `@sys.exit` calls to `@env.exit` (dropping `moonbitlang/x/sys`), and `Buffer::write_bytes` calls to `Buffer::write_bytesview` via `moon fix` for Moon `0.1.20261126` (`moonc v1.0.0-rc1`).
 
 ### Fixed
+
+- Preserve complete changed lines in survivor patches for inline insertions and deletions, including CRLF and files without a final newline.
 
 - Decode child exit status in the Darwin process-group supervisor (`cmd/turtles/darwin_process.c`) from `waitpid` (`WIFEXITED`/`WEXITSTATUS`/`WIFSIGNALED`/`WTERMSIG`) rather than macOS `waitid`'s unmasked `si_status`, preventing `invalid supervisor result` when `moon` exits with `-1` (`255`).
 
