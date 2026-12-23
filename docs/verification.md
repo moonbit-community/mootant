@@ -14,6 +14,28 @@ plus property-based tests and an end-to-end binary check:
 4. **`scripts/self_e2e.sh`** — black-box check of the built binary's JSON
    report (see *Binary e2e* below).
 
+## Checks on pushes and pull requests
+
+[Check](../.github/workflows/ci.yml) uses the stable MoonBit toolchain.
+Linux, macOS and Windows run `moon check --target native --deny-warn` and
+`moon test --target native`. Linux also runs the following checks.
+
+| Command | Coverage |
+| --- | --- |
+| `moon fmt --check` and `moon fmt --check scripts/*.mbtx` | Module and standalone script formatting |
+| `moon info --target native` and `git diff --exit-code -- '*.mbti'` | Generated interfaces match the checkout |
+| `moon test scripts/self_report.mbtx` and `moon test scripts/verify-boundary.mbtx` | Report validator tests |
+| `sh scripts/self_e2e.sh` | Basic fixture and report paths |
+| `moon run scripts/verify-agent.mbtx` | Agent output, diagnostics, timeouts and exact rechecks |
+| `moon run scripts/verify-diff-selection.mbtx` | Diff selection and agreement with the preview |
+| `moon run scripts/verify-semantic.mbtx` | Opt-in operators and detection after strengthening tests |
+| `moon package --list` | Package validation and file inventory |
+
+The [manual release workflow](../.github/workflows/publish-native.yml) calls
+the same Check workflow before building four release binaries. Each binary
+must report the manifest version and pass the basic fixture on its own
+platform. See [Publishing a release](../README.md#publishing-a-release).
+
 ## Self-mutation
 
 The root `mootant.toml` is the checked-in self-verification config:
@@ -33,9 +55,11 @@ moon run cmd/mootant -- --dir . --timeout 300 --json target/mootant-self.json
 reuses KILLED/UNVIABLE verdicts from a previous `.mootant/report.json` so
 repeated self-runs stay cheap.
 
-CI selects the comparison operator in `cmd/mootant/fingerprint.mbt`.
-This exercises discovery, workspace isolation, the baseline, classification,
-test attribution and reporting with a single mutant.
+For a smaller local check, run one comparison mutation.
+
+```sh
+moon run cmd/mootant -- --dir . --file cmd/mootant/fingerprint.mbt --operators comparison --timeout 300
+```
 
 ### Survivors and the baseline
 
@@ -66,19 +90,11 @@ validator independently.
 The opt-in `boundary` group has its own binary check. `fixtures/boundary`
 declares four comparisons: two are tested strictly around the threshold and
 two exactly at it, so under `--operators boundary` the equality-only mutants of
-the first pair survive and the second pair are killed. CI runs the fixture's
-own tests, the default run (four comparison rows, no boundary row), the
-boundary-only run (exit `1`, validated by `scripts/verify-boundary.mbtx`), and
-a `comparison,boundary` run (both edits at every position), then tests the
-validator with `moon test scripts/verify-boundary.mbtx`.
+the first pair survive and the second pair are killed. The agent test exercises
+that workflow on a temporary copy. To run the standalone boundary validator
+against a report, use the [development commands](../README.md#development).
 
-The release workflow tests the community package and checksum-verified native
-assets without a checkout on Linux, macOS Apple Silicon and Windows. It uses
-the tag for that release. The Windows consumer job temporarily disables the
-optional MSVC `vctip.exe` helper in the disposable VM. See the
-[upstream cold-start investigation](../issues/open/20261014-windows-cold-native-compiler-helper.md).
-
-The script runs the fixture sweep twice with different `--json` targets so
+The self-verification script runs the fixture sweep twice with different `--json` targets so
 both `mkdir` flag mutants in report writing stay reachable: the first report
 lands in an existing directory (a dropped `allow_exist=true` fails), the
 second in a nested non-existent directory (a dropped `recursive=true` fails).

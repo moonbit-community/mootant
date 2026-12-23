@@ -345,41 +345,38 @@ moon run cmd/mootant -- --dir fixtures/boundary --operators boundary --timeout 6
 moon run scripts/verify-boundary.mbtx -- /tmp/boundary-report.json
 ```
 
-The real fixture E2E also validates schema-4 JSON report generation, deterministic ordering under `--jobs`, `--fail-under` exit codes, and target-aware selection on `fixtures/targets` (`--target native|js|all` for `--list` and full runs, including cross-target `--iterate` reuse refusal). On `fixtures/boundary`, `scripts/verify-boundary.mbtx` checks that the `--operators boundary` run emits exactly the four equality-only mutants with the verdicts the fixture's tests dictate (two survivors, exit `1`); CI additionally asserts that the default run on the same fixture emits only comparison inversions.
+### Continuous integration
 
-Run `moon run scripts/verify-semantic.mbtx` to exercise the opt-in semantic groups on a temporary copy of `fixtures/semantic`. It checks the initial survivors, cached verdicts, and a second test suite with stronger assertions.
+[Check](.github/workflows/ci.yml) runs on pushes to `main`, pull requests and
+manual runs. It checks and tests the native backend on Linux, macOS and
+Windows. The Linux job also checks formatting, generated interfaces, CLI
+behavior and package contents. See the [verification guide](docs/verification.md)
+for the individual checks.
+
+## Publishing a release
+
+1. Update `version` in `moon.mod` and `mootant_version` in
+   `cmd/mootant/config.mbt` together. Merge the change into `main`.
+2. Open **Actions → Publish → Run workflow** on the default branch. Leave
+   `dry_run` checked for a preview. This runs Check, validates the package
+   name and version tag, and builds and smoke-tests all four executables.
+   Workflow artifacts are available for seven days. A preview needs no
+   registry credentials.
+3. To ship the same commit, verify that the default branch still points to
+   it and run **Publish** again with `dry_run` unchecked. The workflow rejects
+   an existing version tag. After publishing `moonbit-community/mootant` to
+   Mooncakes, it creates the `vX.Y.Z` tag and GitHub Release at the workflow commit.
+
+The community repository needs access to the organization secret
+`MOONCAKES_MOONBIT_COMMUNITY_TOKEN` containing the Mooncakes credentials JSON.
+Only the GitHub Release job requests `contents: write`. If that job fails
+after the registry upload, retry the failed job from the same run while its
+artifacts are available. Ordinary pushes and tag pushes never publish.
+
+Release assets are `mootant-linux-x86_64`, `mootant-linux-aarch64`,
+`mootant-darwin-aarch64` and `mootant-windows-x86_64.exe`. Running any of them
+requires the MoonBit toolchain.
 
 ## Planned follow-ups
 
-JUnit reports and smarter default test selection are still open. The release workflow builds native executables as release assets. Running mootant still requires the MoonBit toolchain.
-
-## Versioned native releases
-
-Edit the `version` field in `moon.mod` to the intended SemVer version
-(e.g., `0.6.0` to `0.6.1`) and merge that change into `main`.
-The release workflow compares the previous and new **version values**, not
-just the file modification date. On a version increase it validates
-version consistency, builds four native platforms, then creates the
-`vX.Y.Z` tag and GitHub Release for the matching commit.
-Other changes to `moon.mod` do not publish. Version downgrades fail.
-
-The raw executable assets are named `mootant-linux-x86_64`,
-`mootant-linux-aarch64`, `mootant-darwin-aarch64`, and
-`mootant-windows-x86_64.exe`. GitHub exposes a SHA-256 digest for each
-uploaded asset.
-
-An explicitly pushed `vX.Y.Z` tag remains supported only when the tag
-matches `moon.mod`; the workflow never edits source versions or bumps
-versions on its own. Publishing requires successful binary builds and
-GitHub Actions permission to create a Release.
-If a release already exists as a draft, prerelease, or incomplete asset set,
-publishing stops and preserves it for manual repair. If tag lookup and the
-paginated release list disagree, publishing also stops for manual review.
-
-Update `cmd/mootant/config.mbt`'s `mootant_version` alongside `moon.mod`.
-
-After native publication succeeds, the workflow validates and publishes the
-same version to Mooncakes, then installs it from an unrelated directory with
-Python commands blocked and runs a mutation fixture. Configure repository
-secret `MOONCAKES_TOKEN` with a publish token or the JSON contents of
-`~/.moon/credentials.json`; the workflow fails explicitly if it is missing.
+JUnit reports and smarter default test selection are still open.

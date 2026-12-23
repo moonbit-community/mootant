@@ -3,10 +3,8 @@
 **Decision: no-go for coverage-driven test selection.** On the installed toolchain,
 one ordinary `moon test --enable-coverage` run produced no supported coverage
 artifact keyed by test identity. The existing broad test plan and full-run
-verdict contract still apply. This spike addresses the capability question in
-[D2](../issues/polished/20261117-mutation-testing-quality-program.md#d2-coveragetest-selection先にspike).
-The [local issue](../issues/open/20261119-d2-per-test-coverage-spike.md) tracks
-this investigation.
+verdict contract still apply. This investigation asks whether the coverage
+data can safely narrow the set of tests run for each mutant.
 
 | Question | Native | JS |
 | --- | --- | --- |

@@ -1,435 +1,131 @@
-name: Publish native mootant executables
+name: Publish
+run-name: "${{ inputs.dry_run && 'Preview' || 'Publish' }} mootant"
 
 on:
-  pull_request:
-    paths:
-      - "moon.mod"
-      - ".github/workflows/publish-native.yml"
-      - "scripts/release_version.py"
-      - "scripts/tests/test_release_version.py"
-      - "scripts/tests/test_release_tag_fetch.py"
-  push:
-    branches: [main]
-    tags: ["v*"]
-    paths:
-      - "moon.mod"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify without publishing to Mooncakes or GitHub Releases
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: mootant-publish
+  cancel-in-progress: false
+
 jobs:
-  prepare:
-    runs-on: ubuntu-24.04
-    outputs:
-      release_tag: ${{ steps.resolve.outputs.release_tag }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Release guard unit tests
-        run: python3 -m unittest discover -s scripts/tests -p 'test_release_*.py' -v
-      - name: Detect explicit manifest version change
-        id: resolve
-        shell: bash
-        env:
-          RELEASE_KIND: mootant
-          EVENT_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          release_tag=""
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            python3 scripts/release_version.py check-tag --kind "$RELEASE_KIND" --tag "$GITHUB_REF_NAME"
-            release_tag="$GITHUB_REF_NAME"
-          elif [[ "$GITHUB_REF" == refs/heads/main && ! "$EVENT_BEFORE" =~ ^0+$ ]]; then
-            git show "${EVENT_BEFORE}:moon.mod" > "$RUNNER_TEMP/previous-moon.mod"
-            release_tag="$(python3 scripts/release_version.py changed --kind "$RELEASE_KIND" --previous-file "$RUNNER_TEMP/previous-moon.mod")"
-          else
-            python3 scripts/release_version.py read --kind "$RELEASE_KIND"
-          fi
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+  check:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/ci.yml
 
   build:
-    needs: prepare
-    if: github.event_name == 'pull_request' || needs.prepare.outputs.release_tag != ''
+    needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04
-            platform: linux-x86_64
+            asset: mootant-linux-x86_64
           - os: ubuntu-24.04-arm
-            platform: linux-aarch64
+            asset: mootant-linux-aarch64
           - os: macos-15
-            platform: darwin-aarch64
+            asset: mootant-darwin-aarch64
           - os: windows-2025
-            platform: windows-x86_64
+            asset: mootant-windows-x86_64.exe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
-      - name: Configure MSVC
-        if: startsWith(matrix.platform, 'windows-')
-        uses: ilammy/msvc-dev-cmd@v1
-      - uses: hustcer/setup-moonbit@v1
-        with:
-          version: 'latest'
-          core-version: 'latest'
-      - name: Resolve dependencies
-        run: moon update
-      - name: Build MoonBit native executable
-        run: moon build cmd/mootant --target native --release
-      - name: Verify Darwin runner architecture
-        if: matrix.platform == 'darwin-aarch64'
-        run: test "$(uname -m)" = arm64
-      - name: Package raw release asset
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - name: Build and smoke-test release executable
         shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
         run: |
-          set -euo pipefail
-          binaries=$(find _build/native/release/build -type f -name 'mootant.exe' -print)
-          count=$(printf '%s\n' "$binaries" | grep -c . || true)
-          if [ "$count" -ne 1 ]; then
-            printf 'Expected exactly one mootant.exe, got %s\n' "$count" >&2
-            exit 1
-          fi
-          mkdir -p release
-          asset="release/mootant-${{ matrix.platform }}"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then asset="${asset}.exe"; fi
-          cp -- "$binaries" "$asset"
-          chmod 755 "$asset"
-          test -s "$asset"
-      - name: Verify Darwin executable architecture
-        if: matrix.platform == 'darwin-aarch64'
-        run: file release/mootant-darwin-aarch64 | grep -q 'Mach-O 64-bit executable arm64'
-      - name: Smoke check
-        shell: bash
-        run: |
-          set -euo pipefail
-          asset="./release/mootant-${{ matrix.platform }}"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then asset="${asset}.exe"; fi
-          "$asset" --help
-      - uses: actions/upload-artifact@v4
+          moon update
+          moon build --target native --release cmd/mootant
+          mkdir release
+          cp _build/native/release/build/cmd/mootant/mootant.exe "release/$ASSET"
+          chmod +x "release/$ASSET"
+          version=$(awk -F'"' '/^version *=/ {print $2}' moon.mod)
+          test "$("release/$ASSET" --version)" = "mootant $version"
+          "release/$ASSET" --dir fixtures/basic --agent --target native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-${{ matrix.platform }}
-          path: release/*
+          name: ${{ matrix.asset }}
+          path: release/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    if: github.event_name == 'push' && needs.prepare.outputs.release_tag != ''
-    needs: [prepare, build]
-    concurrency:
-      group: mootant-release-${{ needs.prepare.outputs.release_tag }}
-      cancel-in-progress: false
+  mooncakes:
+    needs: build
+    if: github.repository == 'moonbit-community/mootant'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - id: version
+        name: Check package and release tag
+        shell: bash
+        run: |
+          test "$(awk -F'"' '/^name *=/ {print $2}' moon.mod)" = moonbit-community/mootant
+          version=$(awk -F'"' '/^version *=/ {print $2}' moon.mod)
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a numeric X.Y.Z version in moon.mod"
+            exit 1
+          fi
+          existing=$(git tag --list "v$version")
+          if [[ -n "$existing" ]]; then
+            echo "::error::Tag v$version already exists. Bump the version before publishing."
+            exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Validated moonbit-community/mootant@$version for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !inputs.dry_run }}
+        run: moon update
+      - name: Publish to Mooncakes
+        if: ${{ !inputs.dry_run }}
+        shell: bash
+        env:
+          SECRET: ${{ secrets.MOONCAKES_MOONBIT_COMMUNITY_TOKEN }}
+        run: |
+          : "${SECRET:?Grant this repository access to MOONCAKES_MOONBIT_COMMUNITY_TOKEN}"
+          umask 077
+          trap 'rm -f -- "$HOME/.moon/credentials.json"' EXIT
+          printf '%s\n' "$SECRET" > "$HOME/.moon/credentials.json"
+          unset SECRET
+          moon publish
+
+  release:
+    needs: mooncakes
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: native-*
+          pattern: mootant-*
           path: release
           merge-multiple: true
-      - name: Publish verified GitHub Release assets
+      - name: Tag the published commit and attach all four binaries
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_TAG: ${{ needs.mooncakes.outputs.tag }}
         run: |
-          set -euo pipefail
           test "$(find release -type f | wc -l)" -eq 4
-          verify_tag_args=()
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            verify_tag_args+=(--explicit-tag)
-          fi
-          tag_ref_state="$(python3 scripts/release_version.py verify-tag-ref \
-            --kind mootant \
-            --tag "$RELEASE_TAG" \
-            "${verify_tag_args[@]}")"
-          response_file="$RUNNER_TEMP/release-response.txt"
-          api_error_file="$RUNNER_TEMP/release-api-error.txt"
-          api_exit_code=0
-          if gh api --include "repos/$GH_REPO/releases/tags/$RELEASE_TAG" >"$response_file" 2>"$api_error_file"; then
-            api_exit_code=0
-          else
-            api_exit_code=$?
-          fi
-          if release_state="$(python3 scripts/release_version.py check-existing-release \
-            --kind mootant \
-            --tag "$RELEASE_TAG" \
-            --response-file "$response_file" \
-            --request-exit-code "$api_exit_code" 2>"$RUNNER_TEMP/release-validation-error.txt")"; then
-            :
-          else
-            cat "$RUNNER_TEMP/release-validation-error.txt" >&2
-            cat "$api_error_file" >&2
-            exit 1
-          fi
-          if [[ "$release_state" == "complete" ]]; then
-            echo "Release $RELEASE_TAG is already published with all expected assets"
-            exit 0
-          fi
-          test "$release_state" = "missing" || {
-            echo "Unexpected release validation state: $release_state" >&2
-            exit 1
-          }
-          release_list_file="$RUNNER_TEMP/release-list.json"
-          release_list_error_file="$RUNNER_TEMP/release-list-api-error.txt"
-          release_list_exit_code=0
-          if gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" >"$release_list_file" 2>"$release_list_error_file"; then
-            release_list_exit_code=0
-          else
-            release_list_exit_code=$?
-          fi
-          if release_list_state="$(python3 scripts/release_version.py check-release-list \
-            --kind mootant \
-            --tag "$RELEASE_TAG" \
-            --response-file "$release_list_file" \
-            --request-exit-code "$release_list_exit_code" 2>"$RUNNER_TEMP/release-list-validation-error.txt")"; then
-            :
-          else
-            cat "$RUNNER_TEMP/release-list-validation-error.txt" >&2
-            cat "$release_list_error_file" >&2
-            exit 1
-          fi
-          test "$release_list_state" = "missing" || {
-            echo "Unexpected release-list validation state: $release_list_state" >&2
-            exit 1
-          }
-          if [[ "$tag_ref_state" == "present" ]]; then
-            gh release create "$RELEASE_TAG" release/* --verify-tag --generate-notes --title "$RELEASE_TAG"
-          elif [[ "$tag_ref_state" == "missing" && "$GITHUB_REF" == "refs/heads/main" ]]; then
-            gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "$RELEASE_TAG"
-          else
-            echo "Unexpected remote tag state for $RELEASE_TAG: $tag_ref_state" >&2
-            exit 1
-          fi
-
-  publish-mooncakes:
-    if: github.event_name == 'push' && needs.prepare.outputs.release_tag != ''
-    needs: [prepare, publish]
-    concurrency:
-      group: mootant-mooncakes-${{ needs.prepare.outputs.release_tag }}
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hustcer/setup-moonbit@v1
-        with:
-          version: 'latest'
-          core-version: 'latest'
-      - name: Validate registry package
-        run: |
-          moon update
-          moon fmt --check
-          moon check --target native --deny-warn
-          moon test --target native
-          moon package --list
-      - name: Publish Mooncakes version
-        env:
-          MOONCAKES_TOKEN: ${{ secrets.MOONCAKES_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' moon.mod)"
-          test -n "$version"
-          # The new module has no version history before its first publication.
-          registry="$RUNNER_TEMP/mooncakes.json"
-          status=$(curl -sSL -o "$registry" -w '%{http_code}' https://mooncakes.io/api/v0/modules/moonbit-community/mootant)
-          case "$status" in
-            200)
-              jq -e '.versions | type == "array"' "$registry" >/dev/null
-              if jq -e --arg v "$version" 'any(.versions[]; .version == $v and (.yanked | not))' "$registry" >/dev/null; then
-                echo "moonbit-community/mootant@$version is already published"
-                exit 0
-              fi
-              ;;
-            404) echo "First publication of moonbit-community/mootant" ;;
-            *) echo "Mooncakes lookup failed (HTTP $status)" >&2; exit 1 ;;
-          esac
-          test -n "$MOONCAKES_TOKEN" || {
-            echo 'Missing repository secret MOONCAKES_TOKEN' >&2
-            exit 1
-          }
-          credentials="$HOME/.moon/credentials.json"
-          trap 'rm -f "$credentials"' EXIT
-          umask 077
-          if jq -e 'type == "object" and (.token | type == "string" and length > 0)' <<<"$MOONCAKES_TOKEN" >/dev/null 2>&1; then
-            printf '%s\n' "$MOONCAKES_TOKEN" > "$credentials"
-          else
-            jq -n '{token: env.MOONCAKES_TOKEN}' > "$credentials"
-          fi
-          moon publish
-
-  published-cli-no-checkout:
-    needs: [prepare, publish-mooncakes]
-    if: github.event_name == 'push' && needs.prepare.outputs.release_tag != ''
-    timeout-minutes: 20
-    env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
-        install: [registry, native-asset]
-        include:
-          - os: ubuntu-24.04
-            platform: linux-x86_64
-            executable: mootant
-          - os: macos-15
-            platform: darwin-aarch64
-            executable: mootant
-          - os: windows-2025
-            platform: windows-x86_64.exe
-            executable: mootant.exe
-    runs-on: ${{ matrix.os }}
-    steps:
-      # A checkout would hide accidental dependencies on contributor scripts.
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
-      - name: Quarantine the optional compiler telemetry helper in this disposable runner
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $compiler = (Get-Command cl.exe -ErrorAction Stop).Source
-          $helper = Join-Path (Split-Path $compiler) 'vctip.exe'
-          if (Test-Path -LiteralPath $helper) {
-            Move-Item -LiteralPath $helper -Destination "$helper.mootant-ci-disabled" -ErrorAction Stop
-          }
-          if (Test-Path -LiteralPath $helper) {
-            throw 'The optional MSVC telemetry helper is still available'
-          }
-          Write-Host 'Consumer gate environment: MSVC vctip helper unavailable; compiler and linker retained'
-      - uses: hustcer/setup-moonbit@v1
-        with:
-          version: 'latest'
-          core-version: 'latest'
-      - name: Verify Apple Silicon runner
-        if: runner.os == 'macOS'
-        shell: bash
-        run: test "$(uname -m)" = arm64
-      - name: Read the native asset digest for this community release
-        id: digest
-        if: matrix.install == 'native-asset'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ASSET: mootant-${{ matrix.platform }}
-        run: |
-          set -euo pipefail
-          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" |
-            jq -er --arg asset "$ASSET" '.assets[] | select(.name == $asset) | .digest')
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "sha256=${digest#sha256:}" >> "$GITHUB_OUTPUT"
-      - name: Install and run standalone consumer fixture with Python blocked
-        shell: bash
-        run: |
-          set -euo pipefail
-          MOOTANT_RELEASE_VERSION="${RELEASE_TAG#v}"
-          test ! -e .git
-          test ! -e moon.mod
-          temp="$(mktemp -d)"
-          trap 'rm -rf "$temp"' EXIT
-          mkdir -p "$temp/module" "$temp/no-python" "$temp/bin"
-          for exe in python python3 py; do
-            printf '%s\n' '#!/bin/sh' ': > "$(dirname "$0")/invoked"' 'echo "unexpected Python invocation" >&2' 'exit 97' > "$temp/no-python/$exe"
-            chmod +x "$temp/no-python/$exe"
-            if [[ "$RUNNER_OS" == "Windows" ]]; then
-              printf '%s\r\n' '@echo off' 'echo invoked>"%~dp0invoked"' 'echo unexpected Python invocation 1>&2' 'exit /b 97' > "$temp/no-python/$exe.cmd"
-            fi
-          done
-          export PATH="$temp/no-python:$PATH"
-          cd "$temp/module"
-          moon version --all
-          moon update
-          asset="$temp/bin/${{ matrix.executable }}"
-          echo "Installing $MOOTANT_RELEASE_VERSION via ${{ matrix.install }}"
-          if [[ "${{ matrix.install }}" == "registry" ]]; then
-            moon install "moonbit-community/mootant/cmd/mootant@$MOOTANT_RELEASE_VERSION" --bin "$temp/bin"
-          else
-            curl -fsSL "https://github.com/moonbit-community/mootant/releases/download/v$MOOTANT_RELEASE_VERSION/mootant-${{ matrix.platform }}" -o "$asset"
-            if [[ "$RUNNER_OS" == "macOS" ]]; then
-              echo "${{ steps.digest.outputs.sha256 }}  $asset" | shasum -a 256 -c -
-            else
-              echo "${{ steps.digest.outputs.sha256 }}  $asset" | sha256sum -c -
-            fi
-            chmod +x "$asset"
-          fi
-          test "$("$asset" --version)" = "mootant $MOOTANT_RELEASE_VERSION"
-          "$asset" --help
-          cat > moon.mod <<'MOD'
-          name = "smoke/clone_free"
-          version = "0.1.0"
-          preferred_target = "native"
-          MOD
-          touch moon.pkg
-          cat > plus.mbt <<'MBT'
-          ///|
-          pub fn plus(a : Int32, b : Int32) -> Int32 {
-            a + b
-          }
-          MBT
-          cat > plus_test.mbt <<'MBT'
-          ///|
-          test "plus" {
-            inspect(plus(1, 2), content="3")
-          }
-          MBT
-          echo "Running published CLI against the cold consumer fixture"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            cat > "$temp/consumer.ps1" <<'PS1'
-          param([string]$Cli, [string]$Module, [string]$Report, [string]$Runtime)
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path $Runtime -Force | Out-Null
-          $env:TMP = $Runtime
-          $env:TEMP = $Runtime
-          $env:TMPDIR = $Runtime
-          $start = [System.Diagnostics.ProcessStartInfo]::new()
-          $start.FileName = $Cli
-          $start.WorkingDirectory = $Module
-          $start.UseShellExecute = $false
-          foreach ($argument in @('--dir', '.', '--timeout', '60', '--json', $Report)) {
-            $start.ArgumentList.Add($argument)
-          }
-          $consumerProcess = [System.Diagnostics.Process]::Start($start)
-          if (-not $consumerProcess.WaitForExit(120000)) {
-            $processes = @(Get-CimInstance Win32_Process)
-            $ownedIds = [System.Collections.Generic.HashSet[uint32]]::new()
-            $null = $ownedIds.Add([uint32]$consumerProcess.Id)
-            do {
-              $added = $false
-              foreach ($candidate in $processes) {
-                if ($ownedIds.Contains([uint32]$candidate.ParentProcessId)) {
-                  if ($ownedIds.Add([uint32]$candidate.ProcessId)) { $added = $true }
-                }
-              }
-            } while ($added)
-            $processes | Where-Object { $ownedIds.Contains([uint32]$_.ProcessId) } |
-              Select-Object ProcessId, ParentProcessId, Name, ExecutablePath |
-              Format-Table -AutoSize | Out-String | Write-Host
-            Write-Host 'Toolchain candidates with unconfirmed ownership (parents may have exited):'
-            $processes | Where-Object { $_.Name -match '^(moon|moonc|cl|link|vctip|mspdbsrv)\.exe$' } |
-              Select-Object ProcessId, ParentProcessId, Name, ExecutablePath |
-              Format-Table -AutoSize | Out-String | Write-Host
-            Get-ChildItem -Path $Runtime -Recurse -Filter '*moon-output.log' |
-              ForEach-Object { Write-Host $_.FullName; Get-Content $_.FullName -Tail 80 }
-            $consumerProcess.Kill($true)
-            $null = $consumerProcess.WaitForExit(10000)
-            throw 'Cold consumer fixture exceeded the 120-second CI diagnostic deadline'
-          }
-          exit $consumerProcess.ExitCode
-          PS1
-            pwsh -NoProfile -File "$(cygpath -w "$temp/consumer.ps1")" \
-              -Cli "$(cygpath -w "$asset")" -Module "$(cygpath -w "$temp/module")" \
-              -Report "$(cygpath -w "$temp/report.json")" -Runtime "$(cygpath -w "$temp/runtime")"
-          else
-            "$asset" --dir . --timeout 60 --json "$temp/report.json"
-          fi
-          jq -e --arg v "$MOOTANT_RELEASE_VERSION" '.schema == 4 and .mootant_version == $v and (.mutants | length) == 1 and
-            .mutants[0].outcome == "KILLED" and .summary.killed == 1 and .summary.survived == 0 and
-            .summary.timeout == 0 and .summary.unviable == 0' "$temp/report.json"
-          test ! -e "$temp/no-python/invoked"
+          gh release create "$RELEASE_TAG" release/* --target "$GITHUB_SHA" --generate-notes --title "$RELEASE_TAG"
