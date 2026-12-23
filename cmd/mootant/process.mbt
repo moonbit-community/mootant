@@ -341,12 +341,6 @@ fn windows_command_line(executable : String, args : Array[String]) -> String {
 
 ///|
 #cfg(platform="windows")
-fn windows_moon_command_line(args : Array[String]) -> String {
-  windows_command_line("moon.exe", args)
-}
-
-///|
-#cfg(platform="windows")
 async fn windows_wait_for_process_tree(process : WindowsProcess) -> Int32 {
   let mut exit_code : Int32? = None
   while true {

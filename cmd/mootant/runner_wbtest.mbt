@@ -241,13 +241,19 @@ async test "external cancellation terminates the owned moon process tree" {
 
 ///|
 #cfg(all(target="native", platform="windows"))
-test "Windows moon command line escapes arguments with spaces and quotes" {
+test "Windows command lines quote the executable and its arguments" {
   inspect(
-    windows_moon_command_line([
+    windows_command_line(moon_executable, [
       "test", "path with spaces", "quote\"and\\slash", "slash space\\", "",
     ]),
     content=(
       #|moon.exe test "path with spaces" "quote\"and\slash" "slash space\\" ""
+    ),
+  )
+  inspect(
+    windows_command_line("C:\\Program Files\\suite.exe", ["--filter", "a b"]),
+    content=(
+      #|"C:\Program Files\suite.exe" --filter "a b"
     ),
   )
 }
