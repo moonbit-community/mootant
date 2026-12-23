@@ -5,7 +5,10 @@ fn path_join(left : String, right : String) -> String {
 
 ///|
 #cfg(platform="windows")
-fn relative_path(root : String, path : String) -> String {
+fn relative_path(
+  root : String,
+  path : String,
+) -> String raise @path.ResolveError {
   @path.Path(path)
   .relative(base=@path.Path(root))
   .to_string()
@@ -14,7 +17,10 @@ fn relative_path(root : String, path : String) -> String {
 
 ///|
 #cfg(not(platform="windows"))
-fn relative_path(root : String, path : String) -> String {
+fn relative_path(
+  root : String,
+  path : String,
+) -> String raise @path.ResolveError {
   @path.Path(path).relative(base=@path.Path(root)).to_string()
 }
 

@@ -2,10 +2,10 @@
 import {
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/path",
   "moonbitlang/async@0.22.11",
   "moonbitlang/async@0.22.11/fs",
   "moonbitlang/async@0.22.11/process",
-  "moonbitlang/x@0.5.9/path",
 }
 ----
 

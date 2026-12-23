@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Update `moonbitlang/parser` to `0.4.10` and `moonbitlang/x` to `0.5.10`. Use `moonbitlang/core/path` in the CLI and the standalone diff selection check.
 - Run CLI examples with mooncram and the PBT, GNU timeout, self-test and release tag checks with MoonBit scripts.
 - The offline annotation command is now `moon run scripts/pr_annotations --` with the same report, manifest and cap options. See the [migration guide](docs/offline-pr-annotations.md).
 

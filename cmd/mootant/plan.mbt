@@ -456,7 +456,10 @@ struct MoonPlan {
 /// it is outside the module tree: generated `_build` output, vendored
 /// `.mooncakes` dependencies, `$MOON_HOME` core packages, or anything
 /// resolving above the module root.
-fn normalize_plan_source(root : String, raw : String) -> String? {
+fn normalize_plan_source(
+  root : String,
+  raw : String,
+) -> String? raise @path.ResolveError {
   let path = raw.replace_all(old="\\", new="/")
   if path.has_prefix("$") || !path.has_suffix(".mbt") {
     return None
@@ -464,10 +467,7 @@ fn normalize_plan_source(root : String, raw : String) -> String? {
   let rel = if path.has_prefix("/") ||
     (path.length() > 2 && path.find(":/") == Some(1)) {
     // Absolute paths resolve against the module root; escaping it drops out.
-    @path.Path(path)
-    .relative(base=@path.Path(root))
-    .to_string()
-    .replace_all(old="\\", new="/")
+    relative_path(root, path)
   } else {
     path
   }
@@ -495,7 +495,7 @@ fn normalize_plan_source(root : String, raw : String) -> String? {
 fn PlanBuilder::active_sources(
   self : PlanBuilder,
   root : String,
-) -> Map[String, Bool] {
+) -> Map[String, Bool] raise @path.ResolveError {
   let sources : Map[String, Bool] = Map([])
   for raw in self.raw_sources {
     match normalize_plan_source(root, raw) {

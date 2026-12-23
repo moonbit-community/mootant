@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "moonbitlang/core/path",
   "moonbitlang/core/string",
   "moonbitlang/async",
   "moonbitlang/async/fs",
@@ -14,7 +15,6 @@ import {
   "moonbitlang/lexer/basic",
   "moonbitlang/moon_config",
   "moonbitlang/parser/syntax",
-  "moonbitlang/x/path",
 }
 
 import {

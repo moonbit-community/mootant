@@ -313,8 +313,9 @@ for the operator predicate and UTF-8 offset contract.
 The project currently uses:
 
 - `moonbitlang/async` for subprocess execution, cancellation, timing, the worker-pool task group, and async filesystem operations
-- `moonbitlang/parser@0.4.9` for syntax-aware mutation candidate discovery
-- `moonbitlang/x` for native path/system support
+- `moonbitlang/parser@0.4.10` for syntax-aware mutation candidate discovery
+- `moonbitlang/core/path` for platform-specific path operations
+- `moonbitlang/x@0.5.10` for SHA-256 verification in the offline annotation tool
 - `moon check` and `moon test` for mutant classification
 
 Comments, strings, character literals, test files (`*_test.mbt`, `*_wbtest.mbt`), generated/build directories, and function arrows are excluded by syntax rather than lexical heuristics. Candidate discovery is driven by the pinned experimental parser AST; parser diagnostics abort discovery instead of triggering a lexical fallback. Discovery, schemata and survivor analysis share parsing and UTF-8 position conversion in `internal/source`; see `docs/moonbit-parser.md`.

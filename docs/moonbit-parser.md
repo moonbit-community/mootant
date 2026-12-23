@@ -2,7 +2,7 @@
 
 ## Status
 
-`mootant` is now implemented entirely in MoonBit, and production candidate discovery uses the pinned `moonbitlang/parser@0.4.9` AST. AST diagnostics are surfaced as errors; discovery never silently falls back to lexical scanning.
+`mootant` uses the `moonbitlang/parser@0.4.10` AST to discover mutation candidates. Parser diagnostics surface as errors. Discovery never silently falls back to lexical scanning.
 
 The official `moonbitlang/parser` module exposes:
 
