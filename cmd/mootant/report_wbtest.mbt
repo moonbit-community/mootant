@@ -245,11 +245,9 @@ async test "write_output_dir scopes the self-ignore and diffs timeouts" {
     let root = path_join(temp, "module")
     @fs.mkdir(root, recursive=true)
     write_file(path_join(root, "m.mbt"), "a")
-    let results = [
-      report_result_with("c", Timeout),
-      report_result_with("d", Survived),
-      report_result_with("e", Killed),
-    ]
+    let timeout = report_result_with("c", Timeout)
+    let survivor = report_result_with("d", Survived)
+    let results = [timeout, survivor, report_result_with("e", Killed)]
     let report = build_report(
       root,
       None,
@@ -276,22 +274,21 @@ async test "write_output_dir scopes the self-ignore and diffs timeouts" {
     write_file(path_join(default, ".gitignore"), "mine\n")
     write_output_dir(default, root, results, report, true)
     assert_eq(@fs.read_file(path_join(default, ".gitignore")).text(), "mine\n")
-    // Timeout is an unresolved verdict: it ships a diff artifact too.
-    let entries = @fs.readdir(
-      path_join(default, "survivors"),
-      include_hidden=false,
-      sort=false,
-    )
-    assert_eq(entries.length(), 2)
+    // Windows uses the hidden attribute, so a leading dot need not hide the index.
     let diffs = path_join(default, "survivors")
-    let edited = path_join(diffs, entries[0])
+    let timeout_diff = mutation_id(timeout.mutation) + ".diff"
+    let survivor_diff = mutation_id(survivor.mutation) + ".diff"
+    let expected = [output_index, timeout_diff, survivor_diff]
+    expected.sort()
+    assert_eq(@fs.readdir(diffs, include_hidden=true, sort=true), expected)
+    let edited = path_join(diffs, survivor_diff)
     let manual = path_join(diffs, "manual.diff")
     write_file(edited, "handwritten")
     write_file(manual, "notes")
     write_output_dir(default, root, results, report, true)
     assert_eq(@fs.read_file(edited).text(), "handwritten")
     write_output_dir(default, root, [], report, true)
-    assert_true(!@fs.exists(path_join(diffs, entries[1])))
+    assert_false(@fs.exists(path_join(diffs, timeout_diff)))
     assert_eq(@fs.read_file(edited).text(), "handwritten")
     assert_eq(@fs.read_file(manual).text(), "notes")
   })
