@@ -125,7 +125,7 @@ async test "a complete checkout must have neither a lightweight nor an annotated
 }
 
 ///|
-async test "the GitHub release targets the commit that passed the checks" {
+async test "the GitHub release targets the manually selected workflow commit" {
   let path = ".github/workflows/publish-native.yml"
   let workflow = @fs.read_file(
     if @fs.exists(path) {

@@ -41,10 +41,10 @@ Linux, macOS and Windows run `moon check --target native --deny-warn` and
 | `moon run scripts/verify-timeout.mbtx` | GNU timeout, the score gate and iteration |
 | `moon package --list` | Package validation and file inventory |
 
-The [manual release workflow](../.github/workflows/publish-native.yml) calls
-the same Check workflow before building four release binaries. Each binary
-must report the manifest version and pass the basic fixture on its own
-platform. See [Publishing a release](../README.md#publishing-a-release).
+The [manual release workflow](../.github/workflows/publish-native.yml) starts
+with the four native builds. It runs independently of Check and skips the test
+suite. Publishing is the default. Select `dry_run` to preview the build.
+See [Publishing a release](../README.md#publishing-a-release).
 
 ## Self-mutation
 

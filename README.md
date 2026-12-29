@@ -361,15 +361,13 @@ for validating a completed diff report.
 
 1. Update `version` in `moon.mod` and `mootant_version` in
    `cmd/mootant/config.mbt` together. Merge the change into `main`.
-2. Open **Actions → Publish → Run workflow** on the default branch. Leave
-   `dry_run` checked for a preview. This runs Check, validates the package
-   name and version tag, and builds and smoke-tests all four executables.
-   Workflow artifacts are available for seven days. A preview needs no
-   registry credentials.
-3. To ship the same commit, verify that the default branch still points to
-   it and run **Publish** again with `dry_run` unchecked. The workflow rejects
-   an existing version tag. After publishing `moonbit-community/mootant` to
-   Mooncakes, it creates the `vX.Y.Z` tag and GitHub Release at the workflow commit.
+2. Open **Actions → Publish → Run workflow** on the default branch.
+   **The default run publishes a release.** For a build-only preview, select
+   `dry_run` before starting the workflow. A preview needs no registry credentials.
+3. Publish builds the four executables directly and keeps the artifacts for
+   seven days. It validates the package name and rejects existing version tags.
+   A live run publishes `moonbit-community/mootant` to Mooncakes, then creates
+   the `vX.Y.Z` tag and GitHub Release at the workflow commit.
 
 The community repository needs access to the organization secret
 `MOONCAKES_MOONBIT_COMMUNITY_TOKEN` containing the Mooncakes credentials JSON.

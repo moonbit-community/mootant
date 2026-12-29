@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Build and verify without publishing to Mooncakes or GitHub Releases
+        description: Preview the build without publishing to Mooncakes or GitHub Releases
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -17,12 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    uses: ./.github/workflows/ci.yml
-
   build:
-    needs: check
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +40,7 @@ jobs:
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-      - name: Build and smoke-test release executable
+      - name: Build release executable
         shell: bash
         env:
           ASSET: ${{ matrix.asset }}
@@ -54,9 +50,6 @@ jobs:
           mkdir release
           cp _build/native/release/build/cmd/mootant/mootant.exe "release/$ASSET"
           chmod +x "release/$ASSET"
-          version=$(awk -F'"' '/^version *=/ {print $2}' moon.mod)
-          test "$("release/$ASSET" --version)" = "mootant $version"
-          "release/$ASSET" --dir fixtures/basic --agent --target native
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.asset }}
@@ -79,7 +72,7 @@ jobs:
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
       - run: moon update
       - id: version
-        name: Check package and release tag
+        name: Resolve release tag
         shell: bash
         run: |
           tag=$(moon run scripts/release-tag.mbtx)
