@@ -32,7 +32,7 @@ Linux, macOS and Windows run `moon check --target native --deny-warn` and
 | `moon fmt --check` and `moon fmt --check scripts/*.mbtx` | Module and standalone script formatting |
 | `moon info --target native` and `git diff --exit-code -- '*.mbti'` | Generated interfaces match the checkout |
 | `moon test scripts/self_report.mbtx` and `moon test scripts/verify-boundary.mbtx` | Report validator tests |
-| `moon test scripts/release-tag.mbtx` | Package name, numeric versions, existing Git tags and release commit |
+| `moon test scripts/release-tag.mbtx` | Package name, numeric versions, existing Git tags, job dependencies, default branch and release commit |
 | `moon run scripts/self_report.mbtx -- --self` | Basic fixture and report exports |
 | `moon run scripts/verify-agent.mbtx` | Agent output, diagnostics, timeouts and exact rechecks |
 | `moon run scripts/verify-diff-selection.mbtx` | Diff selection and agreement with the preview |
@@ -41,9 +41,11 @@ Linux, macOS and Windows run `moon check --target native --deny-warn` and
 | `moon run scripts/verify-timeout.mbtx` | GNU timeout, the score gate and iteration |
 | `moon package --list` | Package validation and file inventory |
 
-The [manual release workflow](../.github/workflows/publish-native.yml) starts
-with the four native builds. It runs independently of Check and skips the test
-suite. Publishing is the default. Select `dry_run` to preview the build.
+The [manual release workflow](../.github/workflows/publish-native.yml) runs
+the Mooncakes job and the four native builds in parallel, independently of
+Check. Only the GitHub Release waits for both the registry upload and all four
+builds. Publishing is the default. Select `dry_run` to validate the version
+and build the binaries without publishing.
 See [Publishing a release](../README.md#publishing-a-release).
 
 ## Self-mutation

@@ -58,8 +58,9 @@ jobs:
           retention-days: 7
 
   mooncakes:
-    needs: build
-    if: github.repository == 'moonbit-community/mootant'
+    if: >-
+      github.repository == 'moonbit-community/mootant' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -82,6 +83,7 @@ jobs:
         if: ${{ !inputs.dry_run }}
         shell: bash
         env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
           SECRET: ${{ secrets.MOONCAKES_MOONBIT_COMMUNITY_TOKEN }}
         run: |
           : "${SECRET:?Grant this repository access to MOONCAKES_MOONBIT_COMMUNITY_TOKEN}"
@@ -90,9 +92,10 @@ jobs:
           printf '%s\n' "$SECRET" > "$HOME/.moon/credentials.json"
           unset SECRET
           moon publish
+          echo "Published $GITHUB_REPOSITORY $RELEASE_TAG to Mooncakes." >> "$GITHUB_STEP_SUMMARY"
 
   release:
-    needs: mooncakes
+    needs: [mooncakes, build]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     permissions:

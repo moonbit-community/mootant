@@ -364,16 +364,23 @@ for validating a completed diff report.
 2. Open **Actions → Publish → Run workflow** on the default branch.
    **The default run publishes a release.** For a build-only preview, select
    `dry_run` before starting the workflow. A preview needs no registry credentials.
-3. Publish builds the four executables directly and keeps the artifacts for
-   seven days. It validates the package name and rejects existing version tags.
-   A live run publishes `moonbit-community/mootant` to Mooncakes, then creates
-   the `vX.Y.Z` tag and GitHub Release at the workflow commit.
+3. The Mooncakes job validates the package name and version, rejects existing
+   Git tags and publishes `moonbit-community/mootant` on a live run. The four
+   native builds run in parallel with this job. A slow or failed build cannot
+   block the registry upload.
+4. Once Mooncakes and all four builds succeed, a live run creates the
+   `vX.Y.Z` tag and GitHub Release at the workflow commit.
+
+**If a build fails, check the Mooncakes job summary first.** The package may
+already be published even if the workflow is red. After a successful upload,
+retry only the affected build or GitHub Release job in the same run while the
+artifacts are available (seven days). Rerunning the whole workflow would
+attempt to publish the same version again.
 
 The community repository needs access to the organization secret
 `MOONCAKES_MOONBIT_COMMUNITY_TOKEN` containing the Mooncakes credentials JSON.
-Only the GitHub Release job requests `contents: write`. If that job fails
-after the registry upload, retry the failed job from the same run while its
-artifacts are available. Ordinary pushes and tag pushes never publish.
+Only the GitHub Release job requests `contents: write`. Ordinary pushes and
+tag pushes never publish.
 
 Release assets are `mootant-linux-x86_64`, `mootant-linux-aarch64`,
 `mootant-darwin-aarch64` and `mootant-windows-x86_64.exe`. Running any of them

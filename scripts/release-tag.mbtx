@@ -125,7 +125,7 @@ async test "a complete checkout must have neither a lightweight nor an annotated
 }
 
 ///|
-async test "the GitHub release targets the manually selected workflow commit" {
+async test "Mooncakes publishes independently and the GitHub release waits for all builds" {
   let path = ".github/workflows/publish-native.yml"
   let workflow = @fs.read_file(
     if @fs.exists(path) {
@@ -134,8 +134,24 @@ async test "the GitHub release targets the manually selected workflow commit" {
       "../" + path
     },
   ).text()
+  let mooncakes = workflow
+    .after("\n  mooncakes:")
+    .unwrap()
+    .before("\n    steps:")
+    .unwrap()
+  assert_false(mooncakes.contains("needs:"))
   assert_true(
-    workflow.contains(
+    mooncakes.contains("github.repository == 'moonbit-community/mootant'"),
+  )
+  assert_true(
+    mooncakes.contains(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    ),
+  )
+  let release = workflow.after("\n  release:").unwrap()
+  assert_true(release.contains("needs: [mooncakes, build]"))
+  assert_true(
+    release.contains(
       "gh release create \"$RELEASE_TAG\" release/* --target \"$GITHUB_SHA\"",
     ),
   )
