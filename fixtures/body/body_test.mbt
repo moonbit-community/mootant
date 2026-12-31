@@ -35,7 +35,7 @@ test "unsigned" {
 
 ///|
 test "byte_of" {
-  inspect(byte_of(9), content="b'\\x09'")
+  assert_eq(@mootant_fixture_body.byte_of(9), b'\x09')
 }
 
 ///|
@@ -106,5 +106,5 @@ test "risky" {
 ///|
 test "size" {
   let counter : Counter = { value: 3 }
-  inspect(counter.size(), content="3")
+  inspect(@mootant_fixture_body.Sized::size(counter), content="3")
 }

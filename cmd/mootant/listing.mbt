@@ -144,6 +144,7 @@ fn selection_options(config : Config, project : ProjectConfig) -> Json {
     "timeout_multiplier": nullable(config.timeout_multiplier),
     "affected": Json(config.affected),
     "pbt_witness": Json(config.pbt_witness),
+    "synthesize_tests": Json(config.synthesize_tests),
     "pbt_amplify": nullable(config.pbt_amplify),
     "fail_under": nullable(config.fail_under),
   })

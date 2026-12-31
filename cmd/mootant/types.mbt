@@ -76,6 +76,7 @@ struct Config {
   operators : Array[OperatorGroup]?
   emit_regressions : Bool
   emit_properties : Bool
+  synthesize_tests : Bool
   pbt_witness : Bool
   pbt_amplify : Int32?
   schemata : Bool
@@ -252,6 +253,7 @@ struct JsonReport {
   regressions : Array[String]
   /// live `properties/<id>.mbt` files written by --emit-properties
   properties : Array[String]?
+  test_synthesis : TestSynthesis?
 }
 
 ///|

@@ -185,6 +185,7 @@ async fn RunJournal::capture(
         phase == "mutant-test" ||
         phase == "direct-test" ||
         phase == "witness-test" ||
+        phase == "synthesis-mutant-test" ||
         phase == "amplify-test"
       ) {
       return
@@ -255,7 +256,11 @@ async fn RunJournal::capture(
     "truncation": Json(truncated),
   })
   self.commands.push(record)
-  if failure && (outcome == "timeout" || phase != "witness-test") {
+  if failure &&
+    (
+      outcome == "timeout" ||
+      (phase != "witness-test" && phase != "synthesis-mutant-test")
+    ) {
     self.evidence[id.unwrap_or("")] = record
   }
 }

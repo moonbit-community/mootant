@@ -737,6 +737,7 @@ fn fixture_options(
     timeout_ms: 120000,
     timeout_multiplier: None,
     property_dir: None,
+    synthesize_tests: false,
     pbt_witness: false,
     pbt_amplify: None,
   }

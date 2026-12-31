@@ -36,6 +36,7 @@ fn print_help() -> Unit {
       #|                        schedule, force, representative)
       #|      --emit-regressions  Write regression-test templates for property kills
       #|      --emit-properties   Write property-test suggestions for survivors
+      #|      --synthesize-tests  Verify test-only patches for survivors (review observed values)
       #|      --pbt-witness       Differential QuickCheck witness for survivors
       #|      --pbt-amplify <N>   Re-run survivor properties with N x count and fresh seeds
       #|      --no-schemata       Disable mutant schemata (compile each mutant separately)
@@ -46,6 +47,7 @@ fn print_help() -> Unit {
       #|Default groups: comparison, boolean, arithmetic, literal, condition
       #|  mootant --list --format json
       #|  mootant --agent --file src/math.mbt --pbt-witness
+      #|  mootant --agent --synthesize-tests --operators boundary
       #|  mootant --agent --rerun-survivors
       #|Exit 0: listed or gate passed. Exit 1: survivor, timeout or gate missed.
       #|Agent runs also exit 1 for no viable mutants or skipped files.
@@ -89,6 +91,7 @@ fn parse_args(args : Array[String]) -> Config raise {
   let cli_operators : Array[OperatorGroup] = []
   let mut emit_regressions = false
   let mut emit_properties = false
+  let mut synthesize_tests = false
   let mut pbt_witness = false
   let mut pbt_amplify : Int32? = None
   let mut schemata = true
@@ -220,6 +223,7 @@ fn parse_args(args : Array[String]) -> Config raise {
       }
       "--emit-regressions" => emit_regressions = true
       "--emit-properties" => emit_properties = true
+      "--synthesize-tests" => synthesize_tests = true
       "--pbt-witness" => pbt_witness = true
       "--pbt-amplify" => {
         guard i + 1 < args.length() else {
@@ -265,6 +269,11 @@ fn parse_args(args : Array[String]) -> Config raise {
   guard from_report is None || rerun_survivors else {
     fail("--from-report requires --rerun-survivors")
   }
+  guard !synthesize_tests || !list else {
+    fail(
+      "--synthesize-tests needs test execution and cannot be used with --list",
+    )
+  }
   if rerun_survivors || !only.is_empty() {
     guard in_diff is None else {
       fail("recheck IDs directly without --in-diff")
@@ -305,6 +314,7 @@ fn parse_args(args : Array[String]) -> Config raise {
     },
     emit_regressions,
     emit_properties,
+    synthesize_tests,
     pbt_witness,
     pbt_amplify,
     schemata,

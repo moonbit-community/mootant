@@ -1,0 +1,63 @@
+// Generated file, DON'T EDIT IT
+package "moonbit-community/mootant/internal/synthesis"
+
+// Values
+pub fn safe_package(String) -> Bool
+
+pub fn scalar(String) -> Scalar?
+
+pub fn threshold(String, String) -> Int32?
+
+// Errors
+
+// Types and methods
+pub struct Candidate {
+  call : String
+  expected : String
+  ids : Array[String]
+  // private fields
+}
+pub fn Candidate::patch(Self, String, String) -> Patch?
+
+type Observations
+
+pub struct Patch {
+  filename : String
+  path : String
+  name : String
+  source : String
+  assertion : String
+  diff : String
+}
+
+pub struct Plan {
+  probe_name : String
+  probe : String
+  // private fields
+}
+pub fn Plan::new(String, String, Array[(String?, Shape)], Shape, witnesses? : Array[String], boundaries? : Array[Int32], raises? : Bool) -> Self?
+pub fn Plan::read(Self, String) -> Observations?
+pub fn Plan::select(Self, Observations, Map[String, Observations]) -> Array[Candidate]
+
+pub(all) enum Scalar {
+  Integer
+  Boolean
+  Text
+}
+
+pub(all) enum Shape {
+  Atom(Scalar)
+  Pair(Scalar, Scalar)
+  Optional(Scalar)
+  Either(Scalar, Scalar)
+  Sequence(Scalar)
+  Record(Array[(String, Scalar)])
+  Tags(Array[(String, Bool)])
+  Thunk(Scalar)
+  Mapping(Scalar, Scalar)
+  Stream(Scalar)
+}
+
+// Type aliases
+
+// Traits

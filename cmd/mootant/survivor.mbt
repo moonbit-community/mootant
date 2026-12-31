@@ -39,6 +39,8 @@ struct FnInfo {
   /// DeclStubs/DeclNone: extern or interface-style declarations have no
   /// body to clone
   stub : Bool
+  body : @syntax.DeclBody
+  raises : Bool
   /// byte span of the whole `fn` item inside `file`
   impl_start : Int32
   impl_end : Int32
@@ -55,6 +57,8 @@ struct FnInfo {
 /// collision-safe naming consult.
 struct PkgIndex {
   dir : String
+  /// None for ambiguous or target-dependent declarations.
+  declarations : Map[String, @syntax.TypeDecl?]
   fns : Map[String, FnInfo]
   /// top-level `let` names -> declared type (None = untyped)
   lets : Map[String, @syntax.Type?]
@@ -615,6 +619,8 @@ fn fn_info_of(
       None => ""
     },
     stub: !(decl_body is @syntax.DeclBody(_)),
+    body: decl_body,
+    raises: fun_decl.error_type is (DefaultErrorType(..) | ErrorType(..)),
     impl_start,
     impl_end,
     name_start,
@@ -630,14 +636,9 @@ fn fn_info_of(
 async fn index_pass1(
   root : String,
   pkg_dirs : Map[String, Bool],
-) -> (
-  Map[String, PkgIndex],
-  Map[String, Array[FnInfo]],
-  Map[String, @syntax.DeclBody],
-) {
+) -> (Map[String, PkgIndex], Map[String, Array[FnInfo]]) {
   let pkgs : Map[String, PkgIndex] = Map([])
   let fns_by_file : Map[String, Array[FnInfo]] = Map([])
-  let bodies : Map[String, @syntax.DeclBody] = Map([])
   let module_name = module_name_of(root)
   let import_maps : Map[
     String,
@@ -661,6 +662,7 @@ async fn index_pass1(
         }
         let created : PkgIndex = {
           dir,
+          declarations: Map([]),
           fns: Map([]),
           lets: Map([]),
           symbols: Map([]),
@@ -699,7 +701,6 @@ async fn index_pass1(
           )
           pkg.fns[entry.name] = entry
           pkg.symbols[entry.name] = true
-          bodies[fn_node(dir, entry.name)] = decl_body
           match fns_by_file.get(file) {
             Some(list) => list.push(entry)
             None => fns_by_file[file] = [entry]
@@ -709,7 +710,17 @@ async fn index_pass1(
           pkg.lets[binder.name] = ty
           pkg.symbols[binder.name] = true
         }
-        @syntax.Impl::TopTypeDef(decl) => pkg.symbols[decl.tycon] = true
+        @syntax.Impl::TopTypeDef(decl) => {
+          pkg.symbols[decl.tycon] = true
+          pkg.declarations[decl.tycon] = if pkg.declarations.contains(
+              decl.tycon,
+            ) ||
+            decl.attrs.any(a => a.raw.has_prefix("#cfg")) {
+            None
+          } else {
+            Some(decl)
+          }
+        }
         @syntax.Impl::TopTrait(decl) => pkg.symbols[decl.name.name] = true
         @syntax.Impl::TopImpl(method_name~, ..) =>
           pkg.symbols[method_name.name] = true
@@ -728,7 +739,7 @@ async fn index_pass1(
       }
     }
   }
-  (pkgs, fns_by_file, bodies)
+  (pkgs, fns_by_file)
 }
 
 ///|
@@ -749,6 +760,11 @@ fn resolve_fn_effects(
   let visitor = FnBodyVisitor::new()
   @syntax.IterVisitor::visit_Expr(visitor, expr)
   for name, _ in visitor.idents {
+    // Parameters shadow package-level declarations throughout the body.
+    // Reading an argument called items must not add an edge to fn items().
+    if param_named(entry, name) {
+      continue
+    }
     if pkg.lets.contains(name) {
       match pkg.lets.get(name) {
         Some(Some(ty)) => if !is_value_type(ty) { entry.effects_unknown = true }
@@ -756,7 +772,7 @@ fn resolve_fn_effects(
       }
     } else if pkg.fns.contains(name) {
       entry.edges.push((pkg.dir, name))
-    } else if !visitor.fresh.contains(name) && !param_named(entry, name) {
+    } else if !visitor.fresh.contains(name) {
       // Not bound locally, not a known package-level name: imported via
       // `use`, a trait method in scope, or something else the check
       // cannot decide.
@@ -907,14 +923,11 @@ fn node_list(nodes : Map[String, Bool]) -> Array[(String, String)] {
 /// sources, package manifests, and the module name.
 async fn build_module_index(root : String) -> ModuleIndex {
   let pkg_dirs = collect_pkg_dirs(root)
-  let (pkgs, fns_by_file, bodies) = index_pass1(root, pkg_dirs)
+  let (pkgs, fns_by_file) = index_pass1(root, pkg_dirs)
   let index : ModuleIndex = { pkgs, pkg_dirs, fns_by_file, recursive: Map([]), }
-  for dir, pkg in pkgs {
-    for name, entry in pkg.fns {
-      match bodies.get(fn_node(dir, name)) {
-        Some(body) => resolve_fn_effects(entry, body, pkg, pkgs)
-        None => ()
-      }
+  for _, pkg in pkgs {
+    for _, entry in pkg.fns {
+      resolve_fn_effects(entry, entry.body, pkg, pkgs)
     }
   }
   let recursive = find_recursive_nodes(index)
@@ -984,6 +997,13 @@ fn witness_eligible(index : ModuleIndex, entry : FnInfo) -> WitnessSkip? {
     Some(ty) => if !is_value_type(ty) { return Some(EffectsUnknown) }
     None => ()
   }
+  call_graph_skip(index, entry)
+}
+
+///|
+/// Signature support belongs to each analysis. Recursion and reachable
+/// unknown effects must still block both probes and property witnesses.
+fn call_graph_skip(index : ModuleIndex, entry : FnInfo) -> WitnessSkip? {
   if index.recursive.contains(fn_node(entry.pkg, entry.name)) {
     return Some(Recursive)
   }

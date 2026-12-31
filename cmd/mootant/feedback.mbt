@@ -286,8 +286,15 @@ fn agent_text(report : JsonReport, report_path : String) -> String {
       out.write_string("  \{phase} (\{m.duration_ms} ms), log: \{path}\n")
     }
   }
-  if report.summary.survived > 0 &&
-    report.options is Some({ "pbt_witness": false, .. }) {
+  if report.test_synthesis is Some(synthesis) {
+    out.write_string(synthesis.describe(report_path))
+  }
+  let seek_witness = match report.test_synthesis {
+    Some(synthesis) =>
+      synthesis.skipped.values().any(s => s == "no-distinguishing-input")
+    None => report.summary.survived > 0
+  }
+  if seek_witness && report.options is Some({ "pbt_witness": false, .. }) {
     out.write_string("Add --pbt-witness to look for distinguishing inputs.\n")
   }
   out.write_string("Report: \{report_path}\n")
@@ -321,6 +328,9 @@ async fn emit_report(
     if report.properties is Some(list) {
       println("  properties: \{list.length()} suggestion(s)")
     }
+    if report.test_synthesis is Some(synthesis) {
+      @stdio.stdout.write(synthesis.describe(path))
+    }
     println("  report:    \{path}")
     if config.json_report is Some(dest) {
       println("  json:      \{dest}")
@@ -351,6 +361,9 @@ async fn emit_report(
     "diagnostics": report.diagnostics,
     "skipped_files": Json(report.skipped_files),
     "recheck": nullable(report.recheck),
+  }
+  if report.test_synthesis is Some(synthesis) {
+    result["test_synthesis"] = Json(synthesis)
   }
   if config.format == JsonLines {
     for row in rows {

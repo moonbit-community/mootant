@@ -262,6 +262,7 @@ async fn run_cli(root : String, log : RunJournal) -> Int32 {
       None
     },
     pbt_witness: config.pbt_witness,
+    synthesize_tests: config.synthesize_tests,
     pbt_amplify: config.pbt_amplify,
   }
   let run = run_mutations(
@@ -274,14 +275,15 @@ async fn run_cli(root : String, log : RunJournal) -> Int32 {
     expected_files=if snapshots is Some(_) ||
       config.iterate ||
       targeted ||
-      config.agent {
+      config.agent ||
+      config.synthesize_tests {
       Some(files)
     } else {
       None
     },
   )
   enter_stage(journal, "publication")
-  if (targeted || config.agent) &&
+  if (targeted || config.agent || config.synthesize_tests) &&
     !fingerprints_match(files, fingerprint_files(root)) {
     log.unverified = run.results.map(r => mutation_id(r.mutation))
     log.reason = Some("inputs_changed")
@@ -335,6 +337,10 @@ async fn run_cli(root : String, log : RunJournal) -> Int32 {
     options: Some(options_json),
     quality_exit_code: Some(code),
     recheck: request.map(r => recheck_status(r, results, files)),
+    test_synthesis: match run.synthesis {
+      Some(drafts) => Some(publish_test_patches(output_dir, results, drafts))
+      None => None
+    },
     diagnostics: log.diagnostics(),
   }
   log.quality = Some(code)

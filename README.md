@@ -70,6 +70,27 @@ reading any previous report. An empty agent run exits 1. The
 [agent CLI guide](docs/agent-cli.md) covers rechecks, verification states,
 bounded failure logs, `--retain-logs` and output schemas.
 
+### Synthesize test patches
+
+```sh
+mootant --dir . --agent --synthesize-tests --operators boundary --json before.json
+```
+
+For survivors, mootant looks for an input that distinguishes the original
+function from the edited one. It replays proposed assertions in a temporary
+copy and writes Git patches to `.mootant/patches/`. Each patch adds one
+white-box test. One assertion can catch several mutants. Add `--pbt-witness`
+to include QuickCheck counterexamples in the search.
+
+Synthesis can also compare record fields, distinguish enum tags, and
+observe callback order and invocation counts. See the
+[operator examples](docs/agent-cli.md#operator-examples).
+
+**Review the expected value against the specification.** The assertion
+records the original function's observed output and can preserve a bug.
+Synthesis leaves the source, tests, mutation results and gate unchanged.
+See [review and recheck](docs/agent-cli.md#review-and-recheck-a-test-patch).
+
 ## Typical local usage
 
 ```sh

@@ -85,6 +85,7 @@ fn build_report(
     inactive,
     properties,
     scope: test_scope,
+    ..
   } = run
   {
     schema: 4,
@@ -125,6 +126,7 @@ fn build_report(
     files: Some(files),
     regressions,
     properties,
+    test_synthesis: None,
   }
 }
 

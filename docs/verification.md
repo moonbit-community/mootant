@@ -34,7 +34,7 @@ Linux, macOS and Windows run `moon check --target native --deny-warn` and
 | `moon test scripts/self_report.mbtx` and `moon test scripts/verify-boundary.mbtx` | Report validator tests |
 | `moon test scripts/release-tag.mbtx` | Package name, numeric versions, existing Git tags, job dependencies, default branch and release commit |
 | `moon run scripts/self_report.mbtx -- --self` | Basic fixture and report exports |
-| `moon run scripts/verify-agent.mbtx` | Agent output, diagnostics, timeouts and exact rechecks |
+| `moon run scripts/verify-agent.mbtx` | Agent output, diagnostics, timeouts, test patch application and exact rechecks |
 | `moon run scripts/verify-diff-selection.mbtx` | Diff selection and agreement with the preview |
 | `moon run scripts/verify-semantic.mbtx` | Opt-in operators and detection after strengthening tests |
 | `moon run scripts/verify-pbt.mbtx` | Amplification, controls and target isolation |
@@ -48,12 +48,31 @@ builds. Publishing is the default. Select `dry_run` to validate the version
 and build the binaries without publishing.
 See [Publishing a release](../README.md#publishing-a-release).
 
+## Test patch synthesis
+
+- [The synthesis package](../internal/synthesis/plan.mbt) owns typed inputs,
+  probe decoding, assertion selection and test-only diff generation. It has
+  no dependencies on the scanner, process runner or filesystem. Run
+  `moon test internal/synthesis --target native` to check these rules.
+- [The type adapter](../cmd/mootant/synthesis_types.mbt) translates AST
+  declarations into supported data shapes and checks controlled effects.
+  QuickCheck keeps its own signature restrictions.
+- [The CLI adapter](../cmd/mootant/synthesis.mbt) groups eligible survivors
+  by function and replays candidate tests in disposable workspaces. It
+  returns drafts separately from the original mutation verdicts.
+- [Patch publication](../cmd/mootant/synthesis_report.mbt) runs after the
+  input fingerprint check. It uses the existing generated-file ownership
+  index and reports only the patches it could write.
+
+The agent end-to-end check applies a shared patch inside a temporary
+module, then verifies both original IDs against the new assertion.
+
 ## Self-mutation
 
 The root `mootant.toml` is the checked-in self-verification config:
 
 ```toml
-include = ["cmd/mootant/", "internal/source/", "mutation/"]
+include = ["cmd/mootant/", "internal/source/", "internal/synthesis/", "mutation/"]
 ```
 
 Run it with a generous per-command timeout (each mutant pays a `moon check`

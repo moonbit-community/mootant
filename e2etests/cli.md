@@ -45,6 +45,7 @@ Options:
                         schedule, force, representative)
       --emit-regressions  Write regression-test templates for property kills
       --emit-properties   Write property-test suggestions for survivors
+      --synthesize-tests  Verify test-only patches for survivors (review observed values)
       --pbt-witness       Differential QuickCheck witness for survivors
       --pbt-amplify <N>   Re-run survivor properties with N x count and fresh seeds
       --no-schemata       Disable mutant schemata (compile each mutant separately)
@@ -55,6 +56,7 @@ Options:
 Default groups: comparison, boolean, arithmetic, literal, condition
   mootant --list --format json
   mootant --agent --file src/math.mbt --pbt-witness
+  mootant --agent --synthesize-tests --operators boundary
   mootant --agent --rerun-survivors
 Exit 0: listed or gate passed. Exit 1: survivor, timeout or gate missed.
 Agent runs also exit 1 for no viable mutants or skipped files.

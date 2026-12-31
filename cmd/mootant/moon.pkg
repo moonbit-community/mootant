@@ -1,5 +1,6 @@
 import {
   "moonbit-community/mootant/internal/source",
+  "moonbit-community/mootant/internal/synthesis",
   "moonbit-community/mootant/mutation",
   "moonbitlang/core/buffer",
   "moonbitlang/core/env",

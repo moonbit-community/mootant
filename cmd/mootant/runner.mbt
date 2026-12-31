@@ -91,6 +91,7 @@ priv struct RunOptions {
   affected : Bool
   schemata : Bool
   property_dir : String?
+  synthesize_tests : Bool
   pbt_witness : Bool
   pbt_amplify : Int32?
 }
@@ -104,6 +105,7 @@ priv struct RunResult {
   inactive : Array[Mutation]
   scope : String
   properties : Array[String]?
+  synthesis : TestDrafts?
 }
 
 ///|
@@ -243,17 +245,23 @@ async fn analyze_survivors(
   results : Array[MutationResult],
   options : RunOptions,
   runtime : TestRuntime,
-) -> Array[String]? {
+) -> (Array[String]?, TestDrafts?) {
   let { property_dir, pbt_witness, pbt_amplify, .. } = options
-  guard property_dir is Some(_) || pbt_witness || pbt_amplify is Some(_) else {
-    return None
+  guard property_dir is Some(_) ||
+    pbt_witness ||
+    pbt_amplify is Some(_) ||
+    options.synthesize_tests else {
+    return (None, None)
   }
   let index = build_module_index(reference) catch {
-    _ => {
+    err => {
+      if options.synthesize_tests {
+        raise err
+      }
       stderr_line(
         "warning: survivor analysis skipped; could not index the module",
       )
-      return None
+      return (None, None)
     }
   }
   let { test_timeout_ms, timeout_command, target, .. } = runtime
@@ -277,15 +285,24 @@ async fn analyze_survivors(
       )
     }
   }
-  guard property_dir is Some(output_dir) else { return None }
-  Some(
-    emit_property_files(
-      output_dir,
-      results,
-      index,
-      module_name_of(reference),
-      target,
+  let drafts = if options.synthesize_tests {
+    enter_stage(runtime.journal, "test-synthesis")
+    Some(synthesize_tests(temp, reference, results, index, runtime))
+  } else {
+    None
+  }
+  guard property_dir is Some(output_dir) else { return (None, drafts) }
+  (
+    Some(
+      emit_property_files(
+        output_dir,
+        results,
+        index,
+        module_name_of(reference),
+        target,
+      ),
     ),
+    drafts,
   )
 }
 
@@ -389,7 +406,9 @@ async fn run_mutations(
     temp, reference, baseline, batch, options, plan, runtime,
   )
   enter_stage(journal, "analysis")
-  let properties = analyze_survivors(temp, reference, results, options, runtime)
+  let (properties, synthesis) = analyze_survivors(
+    temp, reference, results, options, runtime,
+  )
   {
     baseline_duration_ms,
     baseline_check_ms,
@@ -402,5 +421,6 @@ async fn run_mutations(
       "module"
     },
     properties,
+    synthesis,
   }
 }

@@ -164,6 +164,7 @@ test "build_report carries the regressions field" {
       scope: "module",
       inactive: [],
       properties: None,
+      synthesis: None,
     },
     [],
     Map([]),

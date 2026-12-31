@@ -158,7 +158,15 @@ async fn main {
   let jsonl = command(
     exe,
     temp,
-    ["--only", first, "--format", "jsonl", "--output-dir", temp + "/single"],
+    [
+      "--only",
+      first,
+      "--format",
+      "jsonl",
+      "--synthesize-tests",
+      "--output-dir",
+      temp + "/single",
+    ],
     1,
   )
   let events = []
@@ -175,9 +183,16 @@ async fn main {
     is {
       "event": "summary",
       "selection": { "scope": "ids", "selected": 1, .. },
+      "test_synthesis": {
+        "patches": [{ "call": "below(10)", "expected": "false", .. }],
+        "review_required": true,
+        ..
+      },
       ..
     },
   )
+  assert_true(@fs.exists(temp + "/single/patches/" + first + ".patch"))
+  assert_eq(@fs.read_file(root + "/comparisons.mbt").text(), source)
   @fs.write_file(
     root + "/strong_test.mbt",
     "test \"exact threshold\" { assert_false(below(10))\n assert_false(above(10)) }\n",
@@ -326,7 +341,10 @@ async fn main {
     command(
       exe,
       temp,
-      ["--file", "tweak.mbt", "--agent", "--pbt-witness", "--format", "json"],
+      [
+        "--file", "tweak.mbt", "--agent", "--pbt-witness", "--synthesize-tests",
+        "--target", "native", "--format", "json",
+      ],
       1,
     ),
   )
@@ -342,6 +360,59 @@ async fn main {
         ..
       } &&
       w != "none",
+    )
+  }
+  // The report describes the unchanged module. Apply the one shared patch
+  // only in this fixture and check real attribution from both original IDs.
+  guard pbt
+    is {
+      "test_synthesis": {
+        "oracle": "observed",
+        "review_required": true,
+        "patches": [
+          {
+            "path": String(patch),
+            "test_file": String(test_file),
+            "mutant_ids": [_, _],
+            ..
+          },
+        ],
+        ..
+      },
+      "summary": { "killed": 0, "survived": 2, .. },
+      ..
+    } else {
+    fail("missing shared test patch: \{pbt.stringify()}")
+  }
+  assert_false(@fs.exists(root + "/" + test_file))
+  assert_eq(@process.run("git", ["apply", out + "/" + patch], cwd=root), 0)
+  let checked = @json.parse(
+    command(exe, temp, ["--agent", "--rerun-survivors", "--format", "json"], 0),
+  )
+  guard checked
+    is {
+      "verification": "passed",
+      "recheck": {
+        "changed_files": [String(added)],
+        "results": Array(kills),
+        ..
+      },
+      ..
+    } &&
+    added == test_file &&
+    kills.length() == 2 else {
+    fail("patch did not recheck: \{checked.stringify()}")
+  }
+  for row in kills {
+    assert_true(
+      row
+      is {
+        "previous": "SURVIVED",
+        "outcome": "KILLED",
+        "killed_by": { "filename": String(file), "kind": "Assertion", .. },
+        ..
+      } &&
+      file == test_file,
     )
   }
   @fs.write_file(
