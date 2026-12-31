@@ -112,7 +112,7 @@ async test "all semantic group names participate in mutant identity" {
   for
     group in [
       "projection", "algebraic", "adt", "unshare", "callback", "overshoot", "schedule",
-      "force", "representative",
+      "force", "representative", "bitwise", "shift", "modulo", "negation",
     ] {
     row["group"] = Json(group)
     row["id"] = Json(identity_id("calc.mbt", 78, 79, "+", "-", group))

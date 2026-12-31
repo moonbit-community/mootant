@@ -33,7 +33,8 @@ fn print_help() -> Unit {
       #|      --operators <LIST>  Comma-separated operator groups (overrides
       #|                        mootant.toml; opt-in: body, boundary, projection,
       #|                        algebraic, adt, unshare, callback, overshoot,
-      #|                        schedule, force, representative)
+      #|                        schedule, force, representative, bitwise, shift,
+      #|                        modulo, negation)
       #|      --emit-regressions  Write regression-test templates for property kills
       #|      --emit-properties   Write property-test suggestions for survivors
       #|      --synthesize-tests  Verify test-only patches for survivors (review observed values)

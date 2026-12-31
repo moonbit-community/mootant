@@ -14,6 +14,8 @@ pub fn operator_group_from_string(String) -> OperatorGroup raise
 
 pub fn operator_group_name(OperatorGroup) -> String
 
+pub fn operator_groups() -> Array[OperatorGroup]
+
 pub fn package_types(Array[(String, String)]) -> PackageTypes
 
 pub fn scan(String, String, enabled? : (OperatorGroup) -> Bool, types? : PackageTypes) -> ScanResult raise
@@ -61,6 +63,10 @@ pub(all) enum OperatorGroup {
   Schedule
   Force
   Representative
+  Bitwise
+  Shift
+  Modulo
+  Negation
 }
 
 type PackageTypes

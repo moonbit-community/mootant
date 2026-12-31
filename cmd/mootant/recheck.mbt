@@ -24,24 +24,7 @@ async fn requested_recheck(root : String, log : RunJournal) -> Recheck? {
       files: None,
       source_run_id: None,
       target: config.target,
-      groups: [
-        Comparison,
-        Boolean,
-        Arithmetic,
-        Literal,
-        Condition,
-        Body,
-        Boundary,
-        Projection,
-        Algebraic,
-        Adt,
-        Unshare,
-        Callback,
-        Overshoot,
-        Schedule,
-        Force,
-        Representative,
-      ],
+      groups: @mutation.operator_groups(),
     })
   }
   let path = config.from_report.unwrap_or(path_join(log.dir, "report.json"))

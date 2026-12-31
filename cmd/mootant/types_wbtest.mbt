@@ -110,6 +110,10 @@ test "semantic groups are opt-in in CLI, config and reports" {
       @mutation.Schedule,
       @mutation.Force,
       @mutation.Representative,
+      @mutation.Bitwise,
+      @mutation.Shift,
+      @mutation.Modulo,
+      @mutation.Negation,
     ] {
     let name = operator_group_name(group)
     assert_false(default_project_config().operator_enabled(group))

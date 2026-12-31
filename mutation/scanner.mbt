@@ -30,6 +30,17 @@ fn operator_specs() -> Array[OpSpec] {
     { group: Boundary, original: ">", replacement: ">=", },
     { group: Boundary, original: "<=", replacement: "<", },
     { group: Boundary, original: ">=", replacement: ">", },
+    { group: Bitwise, original: "&", replacement: "|", },
+    { group: Bitwise, original: "&", replacement: "^", },
+    { group: Bitwise, original: "|", replacement: "&", },
+    { group: Bitwise, original: "|", replacement: "^", },
+    { group: Bitwise, original: "^", replacement: "&", },
+    { group: Bitwise, original: "^", replacement: "|", },
+    { group: Shift, original: "<<", replacement: ">>", },
+    { group: Shift, original: ">>", replacement: "<<", },
+    { group: Modulo, original: "%", replacement: "/", },
+    { group: Modulo, original: "/", replacement: "%", },
+    { group: Negation, original: "!", replacement: "", },
   ]
 }
 

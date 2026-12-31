@@ -57,6 +57,10 @@ See [Publishing a release](../README.md#publishing-a-release).
 - [The type adapter](../cmd/mootant/synthesis_types.mbt) translates AST
   declarations into supported data shapes and checks controlled effects.
   QuickCheck keeps its own signature restrictions.
+- [The input hints](../cmd/mootant/synthesis_hints.mbt) associate comparisons,
+  masks, match arms and arithmetic operands with parameters. The
+  [sampler](../internal/synthesis/domain.mbt) bounds the values and filters
+  unusable inputs before rendering test code.
 - [The CLI adapter](../cmd/mootant/synthesis.mbt) groups eligible survivors
   by function and replays candidate tests in disposable workspaces. It
   returns drafts separately from the original mutation verdicts.

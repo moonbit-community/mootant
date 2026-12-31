@@ -17,31 +17,61 @@ pub(all) enum OperatorGroup {
   Schedule
   Force
   Representative
+  Bitwise
+  Shift
+  Modulo
+  Negation
+}
+
+///|
+/// The opt-in selection for rediscovering an ID must include every group
+/// that the option parser accepts, even when the project disables it.
+pub fn operator_groups() -> Array[OperatorGroup] {
+  [
+    Comparison,
+    Boolean,
+    Arithmetic,
+    Literal,
+    Condition,
+    Body,
+    Boundary,
+    Projection,
+    Algebraic,
+    Adt,
+    Unshare,
+    Callback,
+    Overshoot,
+    Schedule,
+    Force,
+    Representative,
+    Bitwise,
+    Shift,
+    Modulo,
+    Negation,
+  ]
 }
 
 ///|
 pub fn operator_group_from_string(value : String) -> OperatorGroup raise {
   match value {
-    "comparison" | "comparisons" => Comparison
-    "boolean" | "boolean-logic" => Boolean
-    "arithmetic" => Arithmetic
-    "literal" | "boolean-literal" | "boolean-literals" => Literal
-    "condition" | "conditions" => Condition
-    "body" | "bodies" => Body
-    "boundary" => Boundary
-    "projection" => Projection
-    "algebraic" => Algebraic
-    "adt" => Adt
-    "unshare" => Unshare
-    "callback" => Callback
-    "overshoot" => Overshoot
-    "schedule" => Schedule
-    "force" => Force
-    "representative" => Representative
-    other =>
+    "comparisons" => Comparison
+    "boolean-logic" => Boolean
+    "boolean-literal" | "boolean-literals" => Literal
+    "conditions" => Condition
+    "bodies" => Body
+    _ => {
+      let groups = operator_groups()
+      for group in groups {
+        if operator_group_name(group) == value {
+          return group
+        }
+      }
       fail(
-        "unknown operator group \{other}; expected comparison, boolean, arithmetic, literal, condition, body, boundary, projection, algebraic, adt, unshare, callback, overshoot, schedule, force, or representative",
+        "unknown operator group \{value} (expected one of " +
+        groups.map(operator_group_name).join(", ") +
+        ")",
       )
+    }
   }
 }
 
@@ -64,6 +94,10 @@ pub fn operator_group_name(group : OperatorGroup) -> String {
     Schedule => "schedule"
     Force => "force"
     Representative => "representative"
+    Bitwise => "bitwise"
+    Shift => "shift"
+    Modulo => "modulo"
+    Negation => "negation"
   }
 }
 
@@ -84,7 +118,11 @@ pub fn operator_group_default_enabled(group : OperatorGroup) -> Bool {
     | Overshoot
     | Schedule
     | Force
-    | Representative => false
+    | Representative
+    | Bitwise
+    | Shift
+    | Modulo
+    | Negation => false
   }
 }
 

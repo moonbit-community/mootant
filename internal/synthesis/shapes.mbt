@@ -18,6 +18,8 @@ pub(all) enum Shape {
 fn Scalar::examples(self : Scalar) -> Array[String] {
   match self {
     Integer => ["0", "-1", "1", "2"]
+    Unsigned => ["0U", "1U", "2U", "3U", "255U", "4294967295U"]
+    Octet => ["0", "1", "2", "3", "128", "255"]
     Boolean => ["false", "true"]
     Text => ["\"\"", "\"a\"", "\"b\""]
   }

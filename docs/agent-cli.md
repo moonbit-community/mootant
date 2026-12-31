@@ -92,7 +92,7 @@ or untracked files are preserved. Only published patches appear in the list.
 
 ### Operator examples
 
-From the mootant checkout, try the following two runs. Each fixture has
+From the mootant checkout, try the following runs. Each fixture has
 deliberately weak tests. A successful synthesis run still exits 1 when it
 finds survivors.
 
@@ -101,6 +101,9 @@ moon run cmd/mootant -- --dir fixtures/semantic --target native --agent \
   --operators projection,algebraic,adt,unshare,callback,overshoot --synthesize-tests
 moon run cmd/mootant -- --dir fixtures/observations --target native --agent \
   --operators schedule,force,representative --synthesize-tests
+moon run cmd/mootant -- --dir fixtures/operators --target native --agent \
+  --operators bitwise,shift,modulo,negation,comparison,arithmetic,boolean,literal,condition,boundary \
+  --synthesize-tests
 ```
 
 | Operators | What the generated test can observe |
@@ -111,6 +114,10 @@ moon run cmd/mootant -- --dir fixtures/observations --target native --agent \
 | `unshare`, `callback`, `force` | Count evaluations of a supplied thunk, including the count before calling a returned thunk. |
 | `schedule`, `overshoot`, `callback` | Record callback arguments in order. Try both predicate results to expose visits after a short circuit. |
 | `body` | Exercise empty and populated arrays, observe a scalar result or whether a simple throwing function raised. |
+| `bitwise`, `shift` | Try operands with shared and distinct bits, literal masks and nonzero shift distances. |
+| `modulo`, `arithmetic` | Distinguish quotient, remainder and product with two nonzero operands. |
+| `negation`, `boolean`, `condition` | Vary one flag at a time with the others true to reach a guarded branch. |
+| `literal`, `comparison`, `boundary` | Try literal match arms, exact thresholds and their immediate neighbors, including combinations across parameters. |
 
 For example, the existing `pair` test checks mapped values. Reversing the
 callback order can preserve those values. The generated test observes
@@ -126,11 +133,21 @@ ignore(pair(1, 2, callback))
 assert_eq(seen, [1, 2])
 ```
 
+In `fixtures/operators`, `common(3U, 5U)` returns `1U`. OR would return
+`7U` and XOR would return `6U`, so one assertion catches both changes.
+The discount example needs a specific tier and a minimum subtotal. Read
+the two generated assertions together when reviewing the boundary.
+
+```moonbit
+assert_eq(discount("gold", 500), 10)
+assert_eq(discount("gold", 499), 0)
+```
+
 ### Search and verification limits
 
 Synthesis targets synchronous, non-generic, non-recursive top-level
 functions with up to eight required arguments and an explicit return type.
-The basic values are `Int`/`Int32`, `Bool` and short `String` values. Supported
+The basic values are `Int`/`Int32`, `UInt`/`UInt32`, `Byte`, `Bool` and short `String` values. Supported
 combinations include pairs, `Option`, `Result`, arrays, package-local immutable
 records with up to eight scalar fields and simple local enums. Enum assertions
 check the constructor only. A throwing scalar function can distinguish a
@@ -143,8 +160,12 @@ array, branching to a literal `fail` or delaying a local core lazy value.
 Choose one target and check any other supported backends before merging.
 
 The search tries up to 32 input tuples per function. It considers compatible
-QuickCheck witnesses when requested, adjacent decimal comparison thresholds
-and small deterministic examples. A greedy selection prefers assertions
+QuickCheck witnesses when requested, constants from comparisons and
+`match` arms, masks, and small deterministic examples. When a parameter
+directly supplies a divisor, the sampler excludes zero, including for a
+multiplication that can become division. Direct shift counts are limited to
+0–31. Computed divisors and other implicit preconditions can still cause a
+probe to fail. A greedy selection prefers assertions
 that distinguish more remaining edits. A missing example leaves the survivor
 unresolved.
 

@@ -37,7 +37,8 @@ fn trace_samples(
   for i, p in params {
     let value = match p.1 {
       Thunk(_) | Mapping(_, _) => "callback"
-      Atom(Integer) => (i + 1).to_string()
+      Atom(Integer | Octet) => (i + 1).to_string()
+      Atom(Unsigned) => (i + 1).to_string() + "U"
       Atom(t) => t.examples()[i % 2]
       Stream(_) | Sequence(_) => p.1.examples()[0]
       _ => return []
@@ -72,6 +73,8 @@ fn trace_samples(
       }
       let input_ty = match input {
         Integer => "Int32"
+        Unsigned => "UInt32"
+        Octet => "Byte"
         Boolean => "Bool"
         Text => "String"
       }
@@ -98,10 +101,11 @@ fn value_samples(
   result : Shape,
   witnesses : Array[String],
   boundaries : Array[Int32],
+  hints : Array[Hint],
   raises : Bool,
 ) -> Array[Sample] {
   let observations = []
-  for args in samples(params.map(p => p.1), witnesses, boundaries) {
+  for args in samples(params.map(p => p.1), witnesses, boundaries, hints) {
     let call = call_text(name, params, args)
     if raises {
       guard result is Atom(t) else { return [] }

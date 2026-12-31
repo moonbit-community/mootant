@@ -19,6 +19,14 @@ pub struct Candidate {
 }
 pub fn Candidate::patch(Self, String, String) -> Patch?
 
+pub(all) enum Hint {
+  NumberAt(Int32, Int64)
+  TextAt(Int32, String)
+  Nonzero(Int32)
+  ShiftCount(Int32)
+  Operands(Int32, Int32)
+}
+
 type Observations
 
 pub struct Patch {
@@ -35,12 +43,14 @@ pub struct Plan {
   probe : String
   // private fields
 }
-pub fn Plan::new(String, String, Array[(String?, Shape)], Shape, witnesses? : Array[String], boundaries? : Array[Int32], raises? : Bool) -> Self?
+pub fn Plan::new(String, String, Array[(String?, Shape)], Shape, witnesses? : Array[String], boundaries? : Array[Int32], hints? : Array[Hint], raises? : Bool) -> Self?
 pub fn Plan::read(Self, String) -> Observations?
 pub fn Plan::select(Self, Observations, Map[String, Observations]) -> Array[Candidate]
 
 pub(all) enum Scalar {
   Integer
+  Unsigned
+  Octet
   Boolean
   Text
 }

@@ -164,6 +164,7 @@ async fn plan_test_probes(
     output,
     witnesses~,
     boundaries~,
+    hints=probe_hints(entry, group),
     raises=entry.raises,
   )
 }

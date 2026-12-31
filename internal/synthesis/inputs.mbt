@@ -3,6 +3,8 @@
 /// witness text is ever spliced into a test as MoonBit code.
 pub(all) enum Scalar {
   Integer
+  Unsigned
+  Octet
   Boolean
   Text
 }
@@ -11,6 +13,8 @@ pub(all) enum Scalar {
 pub fn scalar(ty : String) -> Scalar? {
   match ty {
     "Int" | "Int32" => Some(Integer)
+    "UInt" | "UInt32" => Some(Unsigned)
+    "Byte" => Some(Octet)
     "Bool" => Some(Boolean)
     "String" => Some(Text)
     _ => None
@@ -20,12 +24,22 @@ pub fn scalar(ty : String) -> Scalar? {
 ///|
 fn Scalar::literal(self : Scalar, value : Json) -> String? {
   match (self, value) {
-    (Integer, Number(n, ..)) if n >= -2147483648.0 &&
-      n <= 2147483647.0 &&
-      n.to_int().to_double() == n => Some(n.to_int().to_string())
+    (Integer | Unsigned | Octet, Number(n, ..)) if n >= -2147483648.0 &&
+      n <= 4294967295.0 &&
+      n.to_int64().to_double() == n => self.number(n.to_int64())
     (Boolean, True) => Some("true")
     (Boolean, False) => Some("false")
     (Text, String(s)) if s.length() <= 256 => Some(s.escape())
+    _ => None
+  }
+}
+
+///|
+fn Scalar::number(self : Scalar, n : Int64) -> String? {
+  match self {
+    Integer if n >= -2147483648L && n <= 2147483647L => Some(n.to_string())
+    Unsigned if n >= 0L && n <= 4294967295L => Some(n.to_string() + "U")
+    Octet if n >= 0L && n <= 255L => Some(n.to_string())
     _ => None
   }
 }
@@ -71,10 +85,12 @@ fn samples(
   types : Array[Shape],
   witnesses : Array[String],
   boundaries : Array[Int32],
+  hints : Array[Hint],
 ) -> Array[Array[String]] {
+  let domain = InputDomain::new(types, hints)
   let rows : Array[Array[String]] = []
   let add = (row : Array[String]) => {
-    if rows.length() < 32 && !rows.contains(row) {
+    if rows.length() < 32 && domain.accepts(row) && !rows.contains(row) {
       rows.push(row)
     }
   }
@@ -83,9 +99,12 @@ fn samples(
       add(args)
     }
   }
-  let choices = types.map(t => t.examples())
+  let choices = types.mapi((i, t) => {
+    t.examples().filter(x => domain.valid(i, x))
+  })
   guard choices.all(xs => !xs.is_empty()) else { return [] }
   let defaults = choices.map(xs => xs[0])
+  domain.propose(defaults, add)
   let vary = (i : Int32, value : String) => {
     let args = defaults.copy()
     args[i] = value
@@ -93,8 +112,8 @@ fn samples(
   }
   for n in boundaries {
     for i, ty in types {
-      if ty is Atom(Integer) {
-        vary(i, n.to_string())
+      if ty is Atom(t) && t.number(n.to_int64()) is Some(x) {
+        vary(i, x)
       }
     }
   }
@@ -105,6 +124,24 @@ fn samples(
     }
   }
   add(choices.map(xs => xs.get(1).unwrap_or(xs[0])))
+  // One false input among true ones reaches guards such as a && b && !c.
+  if types.filter(t => t is Atom(Boolean)).length() >= 3 {
+    let all_true = types.mapi((i, t) => {
+      if t is Atom(Boolean) {
+        "true"
+      } else {
+        defaults[i]
+      }
+    })
+    add(all_true)
+    for i, ty in types {
+      if ty is Atom(Boolean) {
+        let args = all_true.copy()
+        args[i] = "false"
+        add(args)
+      }
+    }
+  }
   rows
 }
 

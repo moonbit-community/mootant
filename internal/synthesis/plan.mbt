@@ -16,6 +16,7 @@ pub fn Plan::new(
   result : Shape,
   witnesses~ : Array[String] = [],
   boundaries~ : Array[Int32] = [],
+  hints~ : Array[Hint] = [],
   raises~ : Bool = false,
 ) -> Plan? {
   guard identifier(token) && identifier(name) && params.length() <= 8 else {
@@ -29,7 +30,7 @@ pub fn Plan::new(
   let samples = if params.any(p => p.1 is (Thunk(_) | Mapping(_, _))) {
     trace_samples(name, params)
   } else {
-    value_samples(name, params, result, witnesses, boundaries, raises)
+    value_samples(name, params, result, witnesses, boundaries, hints, raises)
   }
   guard !samples.is_empty() else { return None }
   let probe_name = "mootant probe \{token}"

@@ -112,6 +112,7 @@ mootant --dir . --operators boundary      # opt in to equality-only comparison m
 mootant --dir . --operators projection,algebraic,adt --list  # preview semantic edits
 mootant --dir . --operators unshare,callback,overshoot --list  # preview callback and short-circuit edits
 mootant --dir . --operators schedule,force,representative --list  # preview order, demand and key selection
+mootant --dir . --operators bitwise,shift,modulo,negation --agent --synthesize-tests
 ```
 
 ### Parallel execution
@@ -168,6 +169,10 @@ Per mutant, mootant reports `path:line:column`, `original -> replacement`, and i
 - arithmetic: `+ ↔ -`, `* ↔ /`, unary `-x → +x`
 - boolean literals: `true ↔ false`
 - conditions: whole `if` conditions → `true` or `false`
+- bitwise operators (opt-in `bitwise` group) — replace each of `&`, `|` and `^` with the other two. Synthesis tries overlapping masks and mask constants from the source.
+- shifts (opt-in `shift` group) — exchange `<<` and `>>`. A zero shift alone misses a change in direction.
+- quotient and remainder (opt-in `modulo` group) — exchange `/` and `%`. With `arithmetic,modulo`, division also has a separate multiplication mutant.
+- logical negation (opt-in `negation` group) — remove a prefix `!`. Inequality and short-circuit operators keep their own groups.
 - shared results (opt-in `unshare` group) — recompute a callback result at a later use. A cache may store the first value and return a second one.
 - callback count (opt-in `callback` group) — invoke a callback twice at one call site, discard the first result and keep the second. Record visited items to check for duplicate work.
 - short-circuit lookahead (opt-in `overshoot` group) — visit one more item after a predicate decides a loop result. Check the callback trace or the remaining iterator.
@@ -279,7 +284,7 @@ operators = ["comparison", "boolean", "arithmetic", "literal", "condition"]
 
 - `include`: optional path substrings; when non-empty, at least one must match the normalized relative source path.
 - `exclude`: optional path substrings; matching sources are skipped.
-- The default operators are `comparison`, `boolean`, `arithmetic`, `literal`, and `condition`. Selecting `condition` alone replaces whole `if` conditions. Selecting `boolean` alone changes logical operators. Opt-in groups are `body`, `boundary`, `projection`, `algebraic`, `adt`, `unshare`, `callback`, `overshoot`, `schedule`, `force`, and `representative`.
+- The default operators are `comparison`, `boolean`, `arithmetic`, `literal`, and `condition`. Selecting `condition` alone replaces whole `if` conditions. Selecting `boolean` alone changes logical operators. Opt-in groups are `body`, `boundary`, `projection`, `algebraic`, `adt`, `unshare`, `callback`, `overshoot`, `schedule`, `force`, `representative`, `bitwise`, `shift`, `modulo`, and `negation`.
 - CLI `--operators <LIST>` takes a comma-separated group list and replaces the `mootant.toml` list wholesale, e.g. `mootant --dir . --operators body,comparison` or `mootant --dir . --operators comparison,boundary`.
 - `boundary` is spelled exactly `boundary` (no alias). Naming only it runs four mutants and no comparison inversions; naming it together with `comparison` runs both at each comparison.
 

@@ -406,7 +406,12 @@ fn final_exit_code(
 
 ///|
 fn describe_mutation(mutation : Mutation) -> String {
-  "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{mutation.replacement}"
+  let replacement = if mutation.replacement.is_empty() {
+    "<delete>"
+  } else {
+    mutation.replacement
+  }
+  "\{mutation.path}:\{mutation.line}:\{mutation.column}: \{mutation.original} -> \{replacement}"
 }
 
 ///|
